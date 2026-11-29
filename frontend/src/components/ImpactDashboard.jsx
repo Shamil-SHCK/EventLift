@@ -158,10 +158,44 @@ const ImpactDashboard = () => {
                 {/* Header */}
                 <div className="text-center mb-10">
                     <div className="inline-flex items-center px-3 py-1 rounded-full bg-green-100 text-green-700 text-xs font-bold uppercase tracking-wider mb-4 border border-green-200">
-                        <Award className="w-4 h-4 mr-1" /> Impact Verified
+                        <Award className="w-4 h-4 mr-1" /> Impact Checked
                     </div>
                     <h1 className="text-4xl font-bold font-heading text-slate-900 mb-2">{impactData.event.title}</h1>
-                    <p className="text-slate-500 text-lg">Transparency & Impact Report</p>
+                    <p className="text-slate-500 text-lg">Transparency &amp; Impact Report</p>
+                </div>
+
+                {/* Claimed vs. Checked Results Card */}
+                <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h2 className="text-xl font-bold font-heading text-slate-900">Claimed vs. Checked</h2>
+                            <p className="text-xs text-slate-500">Comparing promised footfall &amp; deliverables against QR check-ins and uploaded proofs.</p>
+                        </div>
+                        <a
+                            href={`/checkin/${id}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="px-3 py-1.5 rounded-lg bg-blue-50 text-blue-700 text-xs font-bold hover:bg-blue-100"
+                        >
+                            Open Student Check-In QR Page
+                        </a>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+                        <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
+                            <p className="text-xs font-bold text-slate-500 uppercase">Claimed Footfall</p>
+                            <p className="text-2xl font-extrabold text-slate-900 mt-1">{impactData.event.claimedFootfall || 0}</p>
+                        </div>
+                        <div className="p-4 rounded-xl bg-blue-50 border border-blue-100">
+                            <p className="text-xs font-bold text-blue-700 uppercase">Checked-In (QR)</p>
+                            <p className="text-2xl font-extrabold text-blue-900 mt-1">{impactData.event.checkedFootfall || 0}</p>
+                        </div>
+                        <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-100 col-span-2 sm:col-span-1">
+                            <p className="text-xs font-bold text-emerald-700 uppercase">Deliverables Checked</p>
+                            <p className="text-2xl font-extrabold text-emerald-900 mt-1">
+                                {(impactData.event.deliverables || []).filter(d => d.completed).length} / {(impactData.event.deliverables || []).length}
+                            </p>
+                        </div>
+                    </div>
                 </div>
 
                 {/* Financial Transparency Section */}

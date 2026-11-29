@@ -91,62 +91,87 @@ export const getMyGigs = async (req, res) => {
     } catch (err) { res.status(500).json({ error: err.message }); }
 };
 
-// 3. Backlog: Accept gig work
 // 3. Apply for gig work (by Club)
 export const applyForGig = async (req, res) => {
     try {
         const { linkedInProfile, bidAmount } = req.body;
-        const gig = await Gig.findById(req.params.id);
-        if (!gig) return res.status(404).json({ message: 'Gig not found' });
-        if (gig.status !== 'open') return res.status(400).json({ msg: 'Gig is no longer open for applications' });
-
-        if (bidAmount === undefined || bidAmount === null) return res.status(400).json({ msg: 'Bid amount is required' });
-        if (gig.maxBudget && bidAmount > gig.maxBudget) {
-            return res.status(400).json({ msg: `Bid amount cannot exceed maximum budget of ${gig.maxBudget}` });
+        if (bidAmount === undefined || bidAmount === null || Number(bidAmount) <= 0) {
+            return res.status(400).json({ message: 'Valid positive bid amount is required' });
         }
 
-        // Check if already applied
-        const alreadyApplied = gig.applicants.some(app => app.club.toString() === req.user.profile.toString());
-        if (alreadyApplied) return res.status(400).json({ message: 'You have already applied for this gig' });
+        const existingGig = await Gig.findById(req.params.id);
+        if (!existingGig) return res.status(404).json({ message: 'Gig not found' });
+        if (existingGig.status !== 'open') return res.status(400).json({ message: 'Gig is no longer open for applications' });
 
-        gig.applicants.push({
-            club: req.user.profile,
-            linkedInProfile,
-            bidAmount
-        });
-        await gig.save();
+        if (existingGig.maxBudget && Number(bidAmount) > existingGig.maxBudget) {
+            return res.status(400).json({ message: `Bid amount cannot exceed maximum budget of ${existingGig.maxBudget}` });
+        }
 
-        res.json({ message: 'Application submitted successfully', gig });
+        const updatedGig = await Gig.findOneAndUpdate(
+            {
+                _id: req.params.id,
+                status: 'open',
+                'applicants.club': { $ne: req.user.profile }
+            },
+            {
+                $push: {
+                    applicants: {
+                        club: req.user.profile,
+                        linkedInProfile,
+                        bidAmount: Number(bidAmount)
+                    }
+                }
+            },
+            { new: true }
+        );
+
+        if (!updatedGig) {
+            return res.status(400).json({ message: 'You have already applied or gig is no longer open' });
+        }
+
+        res.json({ message: 'Application submitted successfully', gig: updatedGig });
     } catch (error) { res.status(500).json({ message: error.message || 'Server Error' }); }
 };
 
-// 3.5 Assign gig to a club (by Company)
+// 3.5 Assign gig to a club (by Company) - atomic transition open -> assigned
 export const assignGig = async (req, res) => {
     try {
-        const { applicantId } = req.body; // Check if this is userId or applicant subdocument ID? Let's assume UserID of club.
-        const gig = await Gig.findById(req.params.id);
-
-        if (!gig) return res.status(404).json({ message: 'Gig not found' });
-
-        // Verify ownership
-        // Access company profile
+        const { applicantId } = req.body;
         const companyProfile = await CompanyProfile.findOne({ user: req.user.id });
-        if (!companyProfile || gig.company.toString() !== companyProfile._id.toString()) {
+        if (!companyProfile) {
             return res.status(401).json({ message: 'Not authorized to manage this gig' });
         }
 
-        if (gig.status !== 'open') return res.status(400).json({ message: 'Gig is not open' });
+        const gig = await Gig.findById(req.params.id);
+        if (!gig) return res.status(404).json({ message: 'Gig not found' });
+        if (gig.company.toString() !== companyProfile._id.toString()) {
+            return res.status(401).json({ message: 'Not authorized to manage this gig' });
+        }
 
-        // Check if applicant exists
         const applicant = gig.applicants.find(app => app.club.toString() === applicantId.toString());
         if (!applicant) return res.status(404).json({ message: 'Applicant not found' });
 
-        gig.assignedClub = applicantId;
-        gig.winningBid = applicant.bidAmount;
-        gig.status = 'assigned';
-        await gig.save();
+        const updatedGig = await Gig.findOneAndUpdate(
+            {
+                _id: req.params.id,
+                company: companyProfile._id,
+                status: 'open'
+            },
+            {
+                $set: {
+                    assignedClub: applicantId,
+                    winningBid: applicant.bidAmount,
+                    status: 'assigned'
+                }
+            },
+            { new: true }
+        );
 
-        res.json({ message: 'Gig assigned successfully', gig });
+        if (!updatedGig) {
+            return res.status(400).json({ message: 'Gig is no longer open for assignment' });
+        }
+
+        res.json({ message: 'Gig assigned successfully', gig: updatedGig });
     } catch (error) { res.status(500).json({ message: error.message || 'Server Error' }); }
 };
 
@@ -160,85 +185,100 @@ export const getAcceptedGigs = async (req, res) => {
     } catch (err) { res.status(500).json({ error: err.message }); }
 };
 
-// 6. Feature: Mark gig as done
+// 6. Feature: Mark gig as done (only after payout)
 export const markGigComplete = async (req, res) => {
     try {
-        const gig = await Gig.findById(req.params.id);
-        if (!gig) return res.status(404).json({ message: 'Gig not found' });
-
-        // Ensure only the assigned club can mark it as done
-        if (gig.assignedClub.toString() !== req.user.profile.toString()) {
-            return res.status(401).json({ message: 'Not authorized' });
+        const updatedGig = await Gig.findOneAndUpdate(
+            { _id: req.params.id, assignedClub: req.user.profile, status: 'paid' },
+            { $set: { status: 'completed' } },
+            { new: true }
+        );
+        if (!updatedGig) {
+            return res.status(400).json({ message: 'Gig must be paid before marking completed, or not authorized' });
         }
 
-        gig.status = 'completed';
-        await gig.save();
-
-        res.json(gig);
+        res.json(updatedGig);
     } catch (error) { res.status(500).json({ message: error.message || 'Server Error' }); }
 };
 
-// 7. Feature: Submit Work (by Club)
+// 7. Feature: Submit Work (by Club) - blocked until funded
 export const submitWork = async (req, res) => {
     try {
         const { submissionNote } = req.body;
         const gig = await Gig.findById(req.params.id);
         if (!gig) return res.status(404).json({ message: 'Gig not found' });
 
-        if (gig.assignedClub.toString() !== req.user.profile.toString()) {
+        if (!gig.assignedClub || gig.assignedClub.toString() !== req.user.profile.toString()) {
             return res.status(401).json({ message: 'Not authorized' });
         }
 
-        if (gig.status !== 'assigned' && gig.status !== 'revision_requested') {
-            return res.status(400).json({ message: 'Gig is not in a state to be submitted' });
+        if (!['funded', 'revision_requested'].includes(gig.status)) {
+            return res.status(400).json({ message: 'Gig must be funded before submitting work' });
         }
 
-        let submissionUrl = '';
-        if (req.file) {
-            submissionUrl = req.file.path; // Cloudinary URL
+        const submissionUrl = req.file ? req.file.path : gig.submissionUrl;
+
+        const updatedGig = await Gig.findOneAndUpdate(
+            {
+                _id: req.params.id,
+                assignedClub: req.user.profile,
+                status: { $in: ['funded', 'revision_requested'] }
+            },
+            {
+                $set: {
+                    submissionUrl,
+                    submissionNote: submissionNote || gig.submissionNote,
+                    status: 'submitted'
+                }
+            },
+            { new: true }
+        );
+
+        if (!updatedGig) {
+            return res.status(400).json({ message: 'Gig is no longer in a submittable state' });
         }
 
-        gig.submissionUrl = submissionUrl || gig.submissionUrl;
-        gig.submissionNote = submissionNote || gig.submissionNote;
-        gig.status = 'submitted';
-        await gig.save();
-
-        res.json({ message: 'Work submitted successfully', gig });
+        res.json({ message: 'Work submitted successfully', gig: updatedGig });
     } catch (error) { res.status(500).json({ message: error.message || 'Server Error' }); }
 };
 
-// 8. Feature: Review Work (by Company)
+// 8. Feature: Review Work (by Company) - atomic transition submitted -> approved | revision_requested
 export const reviewWork = async (req, res) => {
     try {
         const { decision, comment } = req.body; // 'approve' or 'request_changes'
-        const gig = await Gig.findById(req.params.id);
-        if (!gig) return res.status(404).json({ msg: 'Gig not found' });
-
-        const companyProfile = await CompanyProfile.findOne({ user: req.user.id });
-        if (!companyProfile || gig.company.toString() !== companyProfile._id.toString()) {
-            return res.status(401).json({ msg: 'Not authorized to review this gig' });
-        }
-
-        if (gig.status !== 'submitted') {
-            return res.status(400).json({ msg: 'Gig is not submitted for review' });
-        }
-
-        gig.feedbackHistory.push({
-            comment,
-            decision,
-            timestamp: new Date()
-        });
-
-        if (decision === 'approve') {
-            gig.status = 'approved';
-        } else if (decision === 'request_changes') {
-            gig.status = 'revision_requested';
-        } else {
+        if (!['approve', 'request_changes'].includes(decision)) {
             return res.status(400).json({ message: 'Invalid decision' });
         }
 
-        await gig.save();
+        const companyProfile = await CompanyProfile.findOne({ user: req.user.id });
+        if (!companyProfile) {
+            return res.status(401).json({ message: 'Not authorized to review this gig' });
+        }
 
-        res.json({ message: 'Review submitted successfully', gig });
+        const nextStatus = decision === 'approve' ? 'approved' : 'revision_requested';
+        const updatedGig = await Gig.findOneAndUpdate(
+            {
+                _id: req.params.id,
+                company: companyProfile._id,
+                status: 'submitted'
+            },
+            {
+                $push: {
+                    feedbackHistory: {
+                        comment,
+                        decision,
+                        timestamp: new Date()
+                    }
+                },
+                $set: { status: nextStatus }
+            },
+            { new: true }
+        );
+
+        if (!updatedGig) {
+            return res.status(400).json({ message: 'Gig is not submitted for review or not authorized' });
+        }
+
+        res.json({ message: 'Review submitted successfully', gig: updatedGig });
     } catch (error) { res.status(500).json({ message: error.message || 'Server Error' }); }
 };

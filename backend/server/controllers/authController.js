@@ -110,6 +110,10 @@ export const verifyOTP = async (req, res) => {
   try {
     const { email, otp } = req.body;
 
+    if (!email || !otp) {
+      return res.status(400).json({ message: 'Email and OTP are required' });
+    }
+
     // Find in PendingUser
     const pendingUser = await PendingUser.findOne({ email });
 
@@ -117,11 +121,17 @@ export const verifyOTP = async (req, res) => {
       return res.status(404).json({ message: 'User not found or registration expired. Please register again.' });
     }
 
-    const otpHash = crypto.createHash('sha256').update(otp).digest('hex');
+    if (pendingUser.otpAttempts >= 5) {
+      await PendingUser.findByIdAndDelete(pendingUser._id);
+      return res.status(429).json({ message: 'Too many invalid OTP attempts. Please register again.' });
+    }
 
-    // if (pendingUser.otp !== otpHash || pendingUser.otpExpire < Date.now()) {
-    //   return res.status(400).json({ message: 'Invalid or expired OTP' });
-    // }
+    const otpHash = crypto.createHash('sha256').update(String(otp)).digest('hex');
+
+    if (pendingUser.otp !== otpHash || pendingUser.otpExpire < Date.now()) {
+      await PendingUser.findByIdAndUpdate(pendingUser._id, { $inc: { otpAttempts: 1 } });
+      return res.status(400).json({ message: 'Invalid or expired OTP' });
+    }
 
     // Move from PendingUser to User
     const userData = {

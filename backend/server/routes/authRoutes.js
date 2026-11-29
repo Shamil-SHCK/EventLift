@@ -9,14 +9,21 @@ import {
   uploadLogo,
 } from '../controllers/authController.js';
 import { protect } from '../middleware/authMiddleware.js';
+import { createRateLimiter } from '../middleware/rateLimitMiddleware.js';
 
 const router = express.Router();
 
 import upload from '../middleware/uploadMiddleware.js';
 
-router.post('/register', upload.single('verificationDocument'), registerUser);
-router.post('/login', loginUser);
-router.post('/verify-otp', verifyOTP);
+const authLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  message: 'Too many authentication attempts. Please try again in 15 minutes.',
+});
+
+router.post('/register', authLimiter, upload.single('verificationDocument'), registerUser);
+router.post('/login', authLimiter, loginUser);
+router.post('/verify-otp', authLimiter, verifyOTP);
 router.get('/me', protect, getMe);
 router.put('/profile', protect, updateProfile);
 router.put('/password', protect, changePassword);

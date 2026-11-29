@@ -307,7 +307,24 @@ const CompanyDashboard = () => {
                                                     View Applicants
                                                 </button>
                                             )}
-                                            {(gig.status === 'assigned' || gig.status === 'revision_requested') && gig.assignedClub && (
+                                            {gig.status === 'assigned' && gig.assignedClub && (
+                                                <div className="flex flex-col items-end gap-2 text-right">
+                                                    <div>
+                                                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-tight">Assigned to</p>
+                                                        <p className="text-sm font-bold text-indigo-600 truncate max-w-[120px]" title={gig.assignedClub.clubName || gig.assignedClub.name}>
+                                                            {gig.assignedClub.clubName || gig.assignedClub.name}
+                                                        </p>
+                                                    </div>
+                                                    <button
+                                                        onClick={() => handlePayGig(gig)}
+                                                        disabled={paying === gig._id}
+                                                        className="px-4 py-1.5 bg-green-600 text-white text-sm font-bold rounded-lg hover:bg-green-700 disabled:opacity-50 transition-colors shadow-md shadow-green-500/20"
+                                                    >
+                                                        {paying === gig._id ? 'Processing...' : 'Fund Held Payment (Demo)'}
+                                                    </button>
+                                                </div>
+                                            )}
+                                            {(gig.status === 'funded' || gig.status === 'revision_requested') && gig.assignedClub && (
                                                 <div className="flex flex-col items-end gap-2 text-right">
                                                     {(gig.status === 'revision_requested' || (gig.feedbackHistory && gig.feedbackHistory.length > 0)) && (
                                                         <button
@@ -372,17 +389,13 @@ const CompanyDashboard = () => {
                                                         >
                                                             <Eye className="w-3 h-3" /> View Review
                                                         </button>
-                                                        <button
-                                                            onClick={() => handlePayGig(gig)}
-                                                            disabled={paying === gig._id}
-                                                            className="px-4 py-1.5 bg-green-600 text-white text-sm font-bold rounded-lg hover:bg-green-700 disabled:opacity-50 transition-colors shadow-md shadow-green-500/20"
-                                                        >
-                                                            {paying === gig._id ? 'Processing...' : 'Pay Escrow'}
-                                                        </button>
+                                                        <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-md border border-emerald-200">
+                                                            Approved · Admin Payout Pending
+                                                        </span>
                                                     </div>
                                                 </div>
                                             )}
-                                            {(gig.status === 'paid_to_platform' || gig.status === 'completed') && (
+                                            {(gig.status === 'paid' || gig.status === 'paid_to_platform' || gig.status === 'completed') && (
                                                 <div className="flex flex-col items-end gap-2">
                                                     <div className="text-right">
                                                         <p className="text-[10px] font-bold text-slate-400 uppercase tracking-tight">Completed by</p>

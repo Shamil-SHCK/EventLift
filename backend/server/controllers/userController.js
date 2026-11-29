@@ -274,6 +274,21 @@ export const getProfileByUsername = async (req, res) => {
             }));
         }
 
+        const safeProfile = user.profile
+            ? {
+                  _id: user.profile._id,
+                  clubName: user.profile.clubName,
+                  collegeName: user.profile.collegeName,
+                  organizationName: user.profile.organizationName,
+                  formerInstitution: user.profile.formerInstitution,
+                  occupation: user.profile.occupation,
+                  description: user.profile.description,
+                  logoUrl: user.profile.logoUrl,
+                  team: user.profile.team,
+                  achievements: user.profile.achievements,
+              }
+            : null;
+
         if (user.role === 'alumni-individual' && user.profile) {
             const sponsored = user.profile.sponseredEvents || [];
             const totalContribution = sponsored.reduce((acc, curr) => acc + (curr.amount || 0), 0);
@@ -283,9 +298,8 @@ export const getProfileByUsername = async (req, res) => {
                 _id: user._id,
                 name: user.name,
                 username: user.username,
-                email: user.email,
                 role: user.role,
-                profile: user.profile,
+                profile: safeProfile,
                 totalContribution,
                 eventsSupportedCount,
             });
@@ -295,9 +309,8 @@ export const getProfileByUsername = async (req, res) => {
             _id: user._id,
             name: user.name,
             username: user.username,
-            email: user.email,
             role: user.role,
-            profile: user.profile,
+            profile: safeProfile,
             events,
             gallery,
         });

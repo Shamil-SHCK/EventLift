@@ -12,7 +12,9 @@ import {
     addExpense,
     addImpactImage,
     proxyPdf,
-    cancelSponsorship
+    cancelSponsorship,
+    checkInEvent,
+    updateDeliverableProof
 } from '../controllers/eventController.js';
 import { protect, checkVerificationStatus, authorize } from '../middleware/authMiddleware.js';
 import upload from '../middleware/uploadMiddleware.js';
@@ -22,6 +24,7 @@ const router = express.Router();
 // Public/Open routes
 router.get('/', getEvents);
 router.get('/proxy-pdf', proxyPdf);
+router.post('/:id/checkin', checkInEvent);
 
 // Protected routes
 router.post('/batch', protect, getEventsBatch);
@@ -37,5 +40,6 @@ router.post('/sponsor/cancel', protect, checkVerificationStatus, authorize('comp
 router.get('/:id/impact', protect, getEventImpact);
 router.post('/:id/impact/expense', protect, checkVerificationStatus, authorize('club-admin'), addExpense);
 router.post('/:id/impact/image', protect, checkVerificationStatus, authorize('club-admin'), upload.single('image'), addImpactImage);
+router.put('/:id/deliverables/:index', protect, checkVerificationStatus, authorize('club-admin'), upload.single('proof'), updateDeliverableProof);
 
 export default router;

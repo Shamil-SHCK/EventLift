@@ -1,6 +1,6 @@
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useState } from 'react';
 import { useSearchParams, useNavigate, Link } from 'react-router-dom';
-import { confirmSponsorship, confirmGigPayment } from '../services/api';
+import { getTransactionStatus } from '../services/api';
 import { CheckCircle2, Loader2, ArrowRight } from 'lucide-react';
 
 const PaymentSuccess = () => {
@@ -10,34 +10,53 @@ const PaymentSuccess = () => {
     const paymentType = searchParams.get('type'); // 'gig' or null/default (event)
     const [status, setStatus] = useState('processing'); // 'processing', 'success', 'error'
     const [errorMsg, setErrorMsg] = useState('');
-    const hasAttempted = useRef(false);
 
     useEffect(() => {
-        const confirmPayment = async () => {
-            if (!sessionId) {
-                setStatus('error');
-                setErrorMsg('Invalid session ID.');
-                return;
+        if (!sessionId) {
+            setStatus('error');
+            setErrorMsg('Invalid session ID.');
+            return;
+        }
+
+        let cancelled = false;
+        let attempts = 0;
+        const maxAttempts = 6;
+
+        const pollStatus = async () => {
+            try {
+                const tx = await getTransactionStatus(sessionId);
+                if (cancelled) return;
+
+                if (tx.status === 'pending' || tx.status === 'completed') {
+                    setStatus('success');
+                    return;
+                }
+                if (tx.status === 'failed') {
+                    setStatus('error');
+                    setErrorMsg('Payment failed or was cancelled.');
+                    return;
+                }
+            } catch (error) {
+                if (cancelled) return;
+                if (attempts >= maxAttempts) {
+                    setStatus('error');
+                    setErrorMsg(error.message || 'Unable to verify payment status.');
+                    return;
+                }
             }
 
-            if (hasAttempted.current) return;
-            hasAttempted.current = true;
-
-            try {
-                if (paymentType === 'gig') {
-                    await confirmGigPayment(sessionId);
-                } else {
-                    await confirmSponsorship(sessionId);
-                }
-                setStatus('success');
-            } catch (error) {
-                console.error("Confirmation error:", error);
-                setStatus('error');
-                setErrorMsg(error.msg || error.message || 'Failed to confirm payment.');
+            attempts += 1;
+            if (!cancelled && attempts < maxAttempts) {
+                setTimeout(pollStatus, 1500);
+            } else if (!cancelled) {
+                setStatus('success'); // Webhook may still arrive; show receipt-pending confirmation
             }
         };
 
-        confirmPayment();
+        pollStatus();
+        return () => {
+            cancelled = true;
+        };
     }, [sessionId]);
 
     return (

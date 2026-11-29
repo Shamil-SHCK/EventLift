@@ -258,9 +258,9 @@ const AdminTransactions = () => {
             }
             grouped[clubId].gigs.push(gig);
             const amount = gig.winningBid || gig.budget || 0;
-            if (gig.status === 'paid_to_platform') {
+            if (gig.status === 'approved' || gig.status === 'paid_to_platform') {
                 grouped[clubId].totalPending += amount;
-            } else if (gig.status === 'completed') {
+            } else if (gig.status === 'paid' || gig.status === 'completed') {
                 grouped[clubId].totalCompleted += amount;
             }
         });
@@ -292,8 +292,8 @@ const AdminTransactions = () => {
 
     const eventPending   = clubGroups.reduce((acc, c) => acc + c.totalPending, 0);
     const eventCompleted = clubGroups.reduce((acc, c) => acc + c.totalCompleted, 0);
-    const gigPending     = gigs.filter(g => g.status === 'paid_to_platform').reduce((acc, g) => acc + (g.winningBid || g.budget || 0), 0);
-    const gigCompleted   = gigs.filter(g => g.status === 'completed').reduce((acc, g) => acc + (g.winningBid || g.budget || 0), 0);
+    const gigPending     = gigs.filter(g => g.status === 'approved' || g.status === 'paid_to_platform').reduce((acc, g) => acc + (g.winningBid || g.budget || 0), 0);
+    const gigCompleted   = gigs.filter(g => g.status === 'paid' || g.status === 'completed').reduce((acc, g) => acc + (g.winningBid || g.budget || 0), 0);
 
     const totalToTransfer = eventPending + gigPending;
     const totalTransferred = eventCompleted + gigCompleted;
@@ -614,9 +614,13 @@ const AdminTransactions = () => {
                                                                 ₹{(gig.winningBid || gig.budget || 0).toLocaleString()}
                                                             </td>
                                                             <td className="p-3 py-4">
-                                                                {gig.status === 'paid_to_platform' ? (
+                                                                {(gig.status === 'approved' || gig.status === 'paid_to_platform') ? (
                                                                     <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-amber-50 text-amber-700 text-xs font-bold border border-amber-100">
                                                                         <Clock className="w-3.5 h-3.5" /> Pending Transfer
+                                                                    </span>
+                                                                ) : (gig.status === 'funded' || gig.status === 'submitted') ? (
+                                                                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-blue-50 text-blue-700 text-xs font-bold border border-blue-100">
+                                                                        <Clock className="w-3.5 h-3.5" /> Held (In Progress)
                                                                     </span>
                                                                 ) : (
                                                                     <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-green-50 text-green-700 text-xs font-bold border border-green-100">

@@ -190,22 +190,19 @@ export const getClubTransactions = async (req, res) => {
     }
 };
 
-// @desc    Mark a pending transaction as completed
+// @desc    Mark a pending transaction as completed (atomic)
 // @route   PUT /api/admin/transactions/:id/complete
 // @access  Private/Admin
 export const markTransactionCompleted = async (req, res) => {
     try {
-        const transaction = await Transaction.findById(req.params.id);
+        const transaction = await Transaction.findOneAndUpdate(
+            { _id: req.params.id, status: 'pending' },
+            { $set: { status: 'completed' } },
+            { new: true }
+        );
         if (!transaction) {
-            return res.status(404).json({ message: 'Transaction not found' });
+            return res.status(400).json({ message: 'Transaction not found or not in pending state' });
         }
-
-        if (transaction.status !== 'pending') {
-            return res.status(400).json({ message: 'Transaction must be pending to mark as complete' });
-        }
-
-        transaction.status = 'completed';
-        await transaction.save();
 
         res.json({ message: 'Transaction marked as completed', transaction });
     } catch (error) {
@@ -214,25 +211,24 @@ export const markTransactionCompleted = async (req, res) => {
     }
 };
 
-// @desc    Upload transfer proof for a transaction (Cloudinary URL) and mark completed
+// @desc    Upload transfer proof for a transaction (Cloudinary URL) and mark completed (atomic)
 // @route   PUT /api/admin/transactions/:id/proof
 // @access  Private/Admin
 export const uploadTransferProof = async (req, res) => {
     try {
-        // multer-storage-cloudinary puts the secure URL in req.file.path
         const transferProofUrl = req.file?.path || req.body?.transferProofUrl;
         if (!transferProofUrl) {
             return res.status(400).json({ message: 'No proof file uploaded' });
         }
 
-        const transaction = await Transaction.findById(req.params.id);
+        const transaction = await Transaction.findOneAndUpdate(
+            { _id: req.params.id, status: 'pending' },
+            { $set: { transferProofUrl, status: 'completed' } },
+            { new: true }
+        );
         if (!transaction) {
-            return res.status(404).json({ message: 'Transaction not found' });
+            return res.status(400).json({ message: 'Transaction not found or already completed' });
         }
-
-        transaction.transferProofUrl = transferProofUrl;
-        transaction.status = 'completed';
-        await transaction.save();
 
         res.json({ message: 'Transfer proof uploaded and transaction marked completed', transaction });
     } catch (error) {
@@ -241,8 +237,8 @@ export const uploadTransferProof = async (req, res) => {
     }
 };
 
-// @desc    Upload transfer proof for a Gig Escrow and mark complete
-// @route   PUT /api/admin/gigs/:id/payout
+// @desc    Upload transfer proof for a Gig Held Payment and mark paid (atomic)
+// @route   PUT /api/admin/escrow/gigs/:id/payout
 // @access  Private/Admin
 export const payoutGigEscrow = async (req, res) => {
     try {
@@ -251,36 +247,33 @@ export const payoutGigEscrow = async (req, res) => {
             return res.status(400).json({ message: 'No proof file uploaded' });
         }
 
-        const gig = await Gig.findById(req.params.id);
+        const gig = await Gig.findOneAndUpdate(
+            { _id: req.params.id, status: { $in: ['approved', 'paid_to_platform'] } },
+            { $set: { adminReceipt: transferProofUrl, status: 'paid' } },
+            { new: true }
+        );
         if (!gig) {
-            return res.status(404).json({ message: 'Gig not found' });
+            return res.status(400).json({ message: 'Gig not found or not ready for payout' });
         }
 
-        gig.adminReceipt = transferProofUrl;
-        gig.status = 'completed';
-        await gig.save();
+        await Transaction.findOneAndUpdate(
+            { gig: gig._id, status: { $ne: 'completed' } },
+            { $set: { transferProofUrl, status: 'completed' } }
+        );
 
-        // Find associated transaction if it exists and mark completed
-        const transaction = await Transaction.findOne({ gig: gig._id, status: { $ne: 'completed' }});
-        if (transaction) {
-            transaction.transferProofUrl = transferProofUrl;
-            transaction.status = 'completed';
-            await transaction.save();
-        }
-
-        res.json({ message: 'Gig payout proof uploaded and marked completed', gig });
+        res.json({ message: 'Gig payout proof uploaded and marked paid', gig });
     } catch (error) {
         console.error('Upload Gig Payout Proof Error:', error);
         res.status(500).json({ message: 'Server Error uploading proof' });
     }
 };
 
-// @desc    Get all gigs in escrow (paid_to_platform)
-// @route   GET /api/admin/gigs-escrow
+// @desc    Get all gigs with held payments / ready for payout / paid
+// @route   GET /api/admin/escrow/gigs
 // @access  Private/Admin
 export const getEscrowGigs = async (req, res) => {
     try {
-        const gigs = await Gig.find({ status: { $in: ['paid_to_platform', 'completed'] } })
+        const gigs = await Gig.find({ status: { $in: ['funded', 'submitted', 'approved', 'paid', 'paid_to_platform', 'completed'] } })
             .populate('company', 'name email organizationName phone')
             .populate('assignedClub', 'name clubName email bankDetails')
             .sort({ createdAt: -1 });

@@ -124,7 +124,7 @@ const CreateEventModal = ({
                             />
                         </div>
 
-                        <div className="space-y-2 col-span-2">
+                        <div className="space-y-2 col-span-2 md:col-span-1">
                             <label className="text-sm font-bold text-slate-700">Budget Goal (₹)</label>
                             <div className="relative">
                                 <IndianRupee className="absolute left-3 top-3.5 w-5 h-5 text-slate-400" />
@@ -135,6 +135,26 @@ const CreateEventModal = ({
                                     placeholder="50000"
                                 />
                             </div>
+                        </div>
+
+                        <div className="space-y-2 col-span-2 md:col-span-1">
+                            <label className="text-sm font-bold text-slate-700">Claimed Footfall (Expected)</label>
+                            <input
+                                type="number" name="claimedFootfall" min="0"
+                                value={formData.claimedFootfall || ''} onChange={handleInputChange}
+                                className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-100 focus:border-blue-600 outline-none transition-all"
+                                placeholder="e.g. 400"
+                            />
+                        </div>
+
+                        <div className="space-y-2 col-span-2">
+                            <label className="text-sm font-bold text-slate-700">Sponsor Deliverables (comma-separated)</label>
+                            <input
+                                type="text" name="deliverables"
+                                value={formData.deliverables || ''} onChange={handleInputChange}
+                                className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-100 focus:border-blue-600 outline-none transition-all"
+                                placeholder="e.g. Main stage banner, 2 Instagram stories, 1 food stall"
+                            />
                         </div>
 
                         <div className="space-y-2">

@@ -13,6 +13,12 @@ export const createGigCheckoutSession = (gigId) => {
     });
 };
 
+export const getTransactionStatus = (sessionId) => {
+    return request(`/transactions/status/${encodeURIComponent(sessionId)}`, {
+        method: 'GET'
+    });
+};
+
 export const confirmGigPayment = (sessionId) => {
     return request('/transactions/gig-confirm', {
         method: 'POST',

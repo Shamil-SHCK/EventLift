@@ -24,6 +24,9 @@ import SetUsername from './components/SetUsername';
 import PublicProfile from './components/PublicProfile';
 import UserSearch from './components/UserSearch';
 import ClubTeam from './components/ClubTeam';
+import SponsorLinkView from './components/SponsorLinkView';
+import OfferScanPage from './components/OfferScanPage';
+import EventCheckInPage from './components/EventCheckInPage';
 import './App.css';
 
 // Protected Route Component with Role-Based Access Control + Username Gate
@@ -76,6 +79,11 @@ function App() {
 
         {/* Public user profile page */}
         <Route path="/u/:username" element={<PublicProfile />} />
+
+        {/* No-login Sponsor Link, Student Offer QR & Event Check-In */}
+        <Route path="/s/:token" element={<SponsorLinkView />} />
+        <Route path="/o/:offerCode" element={<OfferScanPage />} />
+        <Route path="/checkin/:id" element={<EventCheckInPage />} />
 
         {/* Protected Routes */}
         <Route

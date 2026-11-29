@@ -11,6 +11,13 @@ import PendingUser from '../models/PendingUser.js';
 // @access  Private (Admin or Owner)
 export const getUserDocument = async (req, res) => {
     try {
+        const isAdmin = req.user?.role === 'administrator';
+        const isOwner = req.user?._id?.toString() === req.params.id.toString();
+
+        if (!isAdmin && !isOwner) {
+            return res.status(403).json({ message: 'Not authorized to access this verification document' });
+        }
+
         let user = await User.findById(req.params.id);
 
         let doc = null;
@@ -27,7 +34,15 @@ export const getUserDocument = async (req, res) => {
             }
         }
 
-        if (!doc || !doc.data) {
+        if (!doc) {
+            return res.status(404).send('Document not found');
+        }
+
+        if (typeof doc === 'string') {
+            return res.redirect(doc);
+        }
+
+        if (!doc.data) {
             return res.status(404).send('Document not found');
         }
 

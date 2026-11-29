@@ -68,7 +68,23 @@ const eventSchema = mongoose.Schema({
     },
     brochure: {
         type: String
-    }
+    },
+    claimedFootfall: {
+        type: Number,
+        default: 0
+    },
+    checkedFootfall: {
+        type: Number,
+        default: 0
+    },
+    checkInVisitors: [{
+        type: String
+    }],
+    deliverables: [{
+        title: { type: String, required: true },
+        completed: { type: Boolean, default: false },
+        proofUrl: { type: String, default: null }
+    }]
 }, {
     timestamps: true
 });

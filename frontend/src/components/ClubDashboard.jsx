@@ -59,7 +59,9 @@ const ClubDashboard = () => {
         location: '',
         category: 'Technical',
         categoryOther: '',
-        budget: ''
+        budget: '',
+        claimedFootfall: '',
+        deliverables: ''
     });
 
     const [files, setFiles] = useState({
@@ -396,7 +398,11 @@ const ClubDashboard = () => {
                                         Remarks
                                     </button>
 
-                                    {gig.status === 'assigned' || gig.status === 'revision_requested' ? (
+                                    {gig.status === 'assigned' ? (
+                                        <span className="text-sm font-bold text-amber-700 bg-amber-50 px-3 py-1 rounded-full border border-amber-200">
+                                            Awaiting Funding (Demo)
+                                        </span>
+                                    ) : gig.status === 'funded' || gig.status === 'revision_requested' ? (
                                         <button
                                             onClick={() => { setSelectedGig(gig); setShowSubmitModal(true); setModalError(null); }}
                                             className="px-4 py-2 bg-indigo-600 text-white text-sm font-bold rounded-lg hover:bg-indigo-700 transition-colors shadow-sm shadow-indigo-200"
@@ -405,9 +411,9 @@ const ClubDashboard = () => {
                                         </button>
                                     ) : gig.status === 'submitted' ? (
                                         <span className="text-sm font-bold text-slate-500 bg-slate-100 px-3 py-1 rounded-full border border-slate-200">Submitted for Approval</span>
-                                    ) : (gig.status === 'approved' || gig.status === 'paid_to_platform' || gig.status === 'completed') ? (
+                                    ) : (gig.status === 'approved' || gig.status === 'paid' || gig.status === 'paid_to_platform' || gig.status === 'completed') ? (
                                         <span className="text-sm font-bold text-green-600 bg-green-50 px-3 py-1 rounded-full border border-green-100 flex items-center gap-1">
-                                            <CheckCircle className="w-3.5 h-3.5" /> Completed
+                                            <CheckCircle className="w-3.5 h-3.5" /> {gig.status === 'approved' ? 'Approved (Payout Pending)' : 'Paid / Completed'}
                                         </span>
                                     ) : null}
                                 </div>

@@ -40,7 +40,7 @@ const gigSchema = new mongoose.Schema({
 
     status: {
         type: String,
-        enum: ['open', 'assigned', 'submitted', 'revision_requested', 'approved', 'paid_to_platform', 'completed'],
+        enum: ['open', 'assigned', 'funded', 'submitted', 'revision_requested', 'approved', 'paid', 'cancelled', 'disputed', 'paid_to_platform', 'completed'],
         default: 'open'
     }
 }, { timestamps: true });

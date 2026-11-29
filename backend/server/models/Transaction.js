@@ -4,7 +4,15 @@ const transactionSchema = new mongoose.Schema({
     user: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'User',
-        required: true
+        required: false
+    },
+    sponsorOffer: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'SponsorOffer'
+    },
+    guestSponsorName: {
+        type: String,
+        default: null
     },
     event: {
         type: mongoose.Schema.Types.ObjectId,
@@ -25,7 +33,17 @@ const transactionSchema = new mongoose.Schema({
     },
     stripeSessionId: {
         type: String,
-        required: true
+        required: true,
+        unique: true
+    },
+    paymentType: {
+        type: String,
+        enum: ['sponsorship', 'gig_held', 'sponsor_link'],
+        default: 'sponsorship'
+    },
+    processedAt: {
+        type: Date,
+        default: null
     },
     transferProofUrl: {
         type: String,

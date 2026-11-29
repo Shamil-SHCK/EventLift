@@ -1,4 +1,4 @@
-const API_URL = 'http://localhost:5000/api';
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 
 /**
  * Core Request Handler
@@ -43,6 +43,13 @@ export const request = async (endpoint, options = {}) => {
         const data = await response.json();
 
         if (!response.ok) {
+            if (response.status === 401 && token && !endpoint.startsWith('/auth/login')) {
+                localStorage.removeItem('token');
+                localStorage.removeItem('user');
+                if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
+                    window.location.href = '/login';
+                }
+            }
             throw new Error(data.message || 'API Request Failed');
         }
 

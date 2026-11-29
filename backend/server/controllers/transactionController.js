@@ -2,6 +2,7 @@ import Transaction from '../models/Transaction.js';
 import Stripe from 'stripe';
 import Gig from '../models/Gig.js';
 import CompanyProfile from '../models/CompanyProfile.js';
+import { fulfillGigSession } from './webhookController.js';
 // @desc    Get logged in user's transaction history
 // @route   GET /api/transactions
 // @access  Private
@@ -33,8 +34,8 @@ export const createGigCheckoutSession = async (req, res) => {
             return res.status(404).json({ message: 'Gig not found' });
         }
 
-        if (gig.status !== 'approved') {
-            return res.status(400).json({ message: 'Gig is not approved for payment yet' });
+        if (!['assigned', 'approved'].includes(gig.status)) {
+            return res.status(400).json({ message: 'Gig must be assigned before funding held payment' });
         }
 
         const companyProfile = await CompanyProfile.findOne({ user: req.user._id });
@@ -57,8 +58,8 @@ export const createGigCheckoutSession = async (req, res) => {
                     price_data: {
                         currency: 'inr',
                         product_data: {
-                            name: `Payment for Gig: ${gig.title}`,
-                            description: `Platform escrow for gig completion.`,
+                            name: `Held Payment (Demo) for Gig: ${gig.title}`,
+                            description: `Platform held payment (demo) for gig completion.`,
                         },
                         unit_amount: amount * 100, // Amount in paise
                     },
@@ -66,6 +67,7 @@ export const createGigCheckoutSession = async (req, res) => {
                 },
             ],
             metadata: {
+                paymentType: 'gig_held',
                 gigId: gig._id.toString(),
                 userId: req.user._id.toString()
             },
@@ -78,6 +80,7 @@ export const createGigCheckoutSession = async (req, res) => {
             user: req.user._id,
             gig: gig._id,
             amount: amount,
+            paymentType: 'gig_held',
             status: 'initiated',
             stripeSessionId: session.id
         });
@@ -104,23 +107,34 @@ export const confirmGigPayment = async (req, res) => {
             return res.status(400).json({ message: 'Payment not completed' });
         }
 
-        const { gigId } = session.metadata;
-
-        const gig = await Gig.findById(gigId);
-        if (!gig) return res.status(404).json({ message: 'Gig not found' });
-
-        gig.status = 'paid_to_platform';
-        await gig.save();
-
-        const transaction = await Transaction.findOne({ stripeSessionId: session_id });
-        if (transaction && transaction.status !== 'completed') {
-            transaction.status = 'completed'; // Direct to completed as it's just platform escrow for now, or pending Admin action
-            await transaction.save();
-        }
-
-        res.json({ message: 'Gig payment successfully confirmed' });
+        const result = await fulfillGigSession(session);
+        res.json({
+            message: 'Gig payment successfully confirmed',
+            alreadyProcessed: !result.processed
+        });
     } catch (error) {
         console.error("Stripe Confirm Gig Payment Error:", error);
         res.status(500).json({ message: error.message || 'Server Error' });
+    }
+};
+
+// @desc    Get payment status by Stripe session ID (read-only for /payment/success)
+// @route   GET /api/transactions/status/:sessionId
+// @access  Private
+export const getTransactionStatusBySession = async (req, res) => {
+    try {
+        const transaction = await Transaction.findOne({
+            stripeSessionId: req.params.sessionId,
+            user: req.user._id
+        }).select('status paymentType amount event gig processedAt createdAt');
+
+        if (!transaction) {
+            return res.status(404).json({ message: 'Transaction not found' });
+        }
+
+        res.json(transaction);
+    } catch (error) {
+        console.error('Get Transaction Status Error:', error);
+        res.status(500).json({ message: 'Server Error fetching transaction status' });
     }
 };

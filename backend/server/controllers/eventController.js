@@ -8,6 +8,7 @@ import EventImage from '../models/EventImage.js';
 import Transaction from '../models/Transaction.js';
 import { getUserProfile } from '../utils/UserProfilesHandler.js';
 import Stripe from 'stripe';
+import { fulfillSponsorshipSession } from './webhookController.js';
 
 // @desc    Get event impact details
 // @route   GET /api/events/:id/impact
@@ -45,10 +46,14 @@ export const getEventImpact = async (req, res) => {
         res.json({
             status: 'completed',
             event: {
+                _id: event._id,
                 title: event.title,
                 date: event.date,
                 raised: event.raised,
-                budget: event.budget
+                budget: event.budget,
+                claimedFootfall: event.claimedFootfall || 0,
+                checkedFootfall: event.checkedFootfall || 0,
+                deliverables: event.deliverables || []
             },
             expenses: expenses.map(e => ({
                 id: e._id,
@@ -202,7 +207,7 @@ export const addImpactImage = async (req, res) => {
 // @access  Private (Club Admin only)
 export const createEvent = async (req, res) => {
     try {
-        const { title, description, date, location, category, budget, time } = req.body;
+        const { title, description, date, location, category, budget, time, claimedFootfall, deliverables } = req.body;
 
         const eventDate = new Date(date);
         const today = new Date();
@@ -210,6 +215,23 @@ export const createEvent = async (req, res) => {
 
         if (eventDate < today) {
             return res.status(400).json({ message: 'Event date cannot be in the past' });
+        }
+
+        let parsedDeliverables = [];
+        if (deliverables) {
+            try {
+                const rawList = typeof deliverables === 'string' ? JSON.parse(deliverables) : deliverables;
+                if (Array.isArray(rawList)) {
+                    parsedDeliverables = rawList
+                        .map((item) => (typeof item === 'string' ? { title: item.trim() } : { title: String(item.title || '').trim() }))
+                        .filter((item) => item.title.length > 0);
+                }
+            } catch {
+                parsedDeliverables = String(deliverables)
+                    .split(',')
+                    .map((s) => ({ title: s.trim() }))
+                    .filter((item) => item.title.length > 0);
+            }
         }
 
         let posterUrl = '';
@@ -237,6 +259,8 @@ export const createEvent = async (req, res) => {
             location,
             category,
             budget,
+            claimedFootfall: Number(claimedFootfall) || 0,
+            deliverables: parsedDeliverables,
             organizer: profile._id,
             poster: posterUrl,
             brochure: brochureUrl
@@ -430,6 +454,9 @@ export const createCheckoutSession = async (req, res) => {
     try {
         const { amount } = req.body;
         const sponsorshipAmount = Number(amount);
+        if (!Number.isFinite(sponsorshipAmount) || sponsorshipAmount <= 0) {
+            return res.status(400).json({ message: 'Valid positive sponsorship amount is required' });
+        }
         const event = await Event.findById(req.params.id);
 
         if (!event) {
@@ -465,9 +492,10 @@ export const createCheckoutSession = async (req, res) => {
                 },
             ],
             metadata: {
+                paymentType: 'sponsorship',
                 eventId: event._id.toString(),
                 userId: req.user._id.toString(),
-                amount: amount.toString()
+                amount: sponsorshipAmount.toString()
             },
             success_url: `${process.env.CLIENT_URL || 'http://localhost:5173'}/payment/success?session_id={CHECKOUT_SESSION_ID}`,
             cancel_url: `${process.env.CLIENT_URL || 'http://localhost:5173'}/payment/cancel?session_id={CHECKOUT_SESSION_ID}`,
@@ -478,6 +506,7 @@ export const createCheckoutSession = async (req, res) => {
             user: req.user._id,
             event: event._id,
             amount: sponsorshipAmount,
+            paymentType: 'sponsorship',
             status: 'initiated',
             stripeSessionId: session.id
         });
@@ -509,76 +538,11 @@ export const confirmSponsorship = async (req, res) => {
             return res.status(400).json({ message: 'Payment not completed' });
         }
 
-        const { eventId, userId, amount } = session.metadata;
-        const sponsorshipAmount = Number(amount);
-
-        const event = await Event.findById(eventId);
-        if (!event) return res.status(404).json({ message: 'Event not found' });
-
-        const user = await User.findById(userId);
-        if (!user) return res.status(404).json({ message: 'User not found' });
-
-        let profile = await getUserProfile(user);
-        if (!profile) return res.status(404).json({ message: 'Profile not found' });
-
-        // Check if already processed (idempotency check by checking if we have a record recent enough or by metadata, for simplicity we assume redirect happens once)
-        // A robust way is to store stripe session_id in the sponsorship, but here we just process it.
-        // To prevent double processing, we could check if a sponsorship with this amount happened recently, or ideally save the session_id in processed list.
-        // Here we just follow the original logic and add the sponsorship.
-
-        // Find existing sponsorship
-        const existingSponsorshipIndex = event.sponsors.findIndex(
-            s => s.sponsor && s.sponsor.toString() === profile._id.toString()
-        );
-
-        if (existingSponsorshipIndex > -1) {
-            event.sponsors[existingSponsorshipIndex].amount += sponsorshipAmount;
-        } else {
-            const sponsorName = profile.organizationName ? profile.organizationName : (profile.name || user.name || "Anonymous");
-
-            const sponsorship = {
-                sponsor: profile._id,
-                name: sponsorName,
-                amount: sponsorshipAmount,
-                date: Date.now()
-            };
-            event.sponsors.push(sponsorship);
-        }
-
-        event.raised += sponsorshipAmount;
-        await event.save();
-
-        // Add to Sponsor Profile
-        if (!profile.sponseredEvents) profile.sponseredEvents = [];
-
-        const profileSponsorshipIndex = profile.sponseredEvents.findIndex(
-            s => s.event && s.event.toString() === event._id.toString()
-        );
-
-        if (profileSponsorshipIndex > -1) {
-            let currentAmount = Number(profile.sponseredEvents[profileSponsorshipIndex].amount) || 0;
-            profile.sponseredEvents[profileSponsorshipIndex].amount = currentAmount + sponsorshipAmount;
-        } else {
-            profile.sponseredEvents.push({
-                event: event._id,
-                amount: sponsorshipAmount
-            });
-        }
-
-        profile.sponseredEvents.forEach(item => {
-            if (item.amount === undefined || item.amount === null) item.amount = 0;
+        const result = await fulfillSponsorshipSession(session);
+        res.json({
+            message: 'Sponsorship successfully confirmed',
+            alreadyProcessed: !result.processed
         });
-
-        await profile.save();
-
-        // Mark transaction as pending transfer
-        const transaction = await Transaction.findOne({ stripeSessionId: session_id });
-        if (transaction && transaction.status !== 'pending' && transaction.status !== 'completed') {
-            transaction.status = 'pending';
-            await transaction.save();
-        }
-
-        res.json({ message: 'Sponsorship successfully confirmed' });
 
     } catch (error) {
         console.error("Stripe Confirm Payment Error:", error);
@@ -651,5 +615,78 @@ export const deleteEvent = async (req, res) => {
     } catch (error) {
         console.error(error);
         res.status(500).json({ message: 'Server Error' });
+    }
+};
+
+// @desc    Record 1 unique student QR check-in for an event
+// @route   POST /api/events/:id/checkin
+// @access  Public
+export const checkInEvent = async (req, res) => {
+    try {
+        const visitorId = String(req.body?.visitorId || req.ip || 'anonymous').slice(0, 128);
+        const updated = await Event.findOneAndUpdate(
+            { _id: req.params.id, checkInVisitors: { $ne: visitorId } },
+            { $inc: { checkedFootfall: 1 }, $push: { checkInVisitors: visitorId } },
+            { new: true }
+        ).select('title date location claimedFootfall checkedFootfall');
+
+        if (updated) {
+            return res.json({
+                title: updated.title,
+                date: updated.date,
+                location: updated.location,
+                claimedFootfall: updated.claimedFootfall || 0,
+                checkedFootfall: updated.checkedFootfall || 0,
+                alreadyCheckedIn: false
+            });
+        }
+
+        const existing = await Event.findById(req.params.id).select('title date location claimedFootfall checkedFootfall');
+        if (!existing) {
+            return res.status(404).json({ message: 'Event not found' });
+        }
+
+        return res.json({
+            title: existing.title,
+            date: existing.date,
+            location: existing.location,
+            claimedFootfall: existing.claimedFootfall || 0,
+            checkedFootfall: existing.checkedFootfall || 0,
+            alreadyCheckedIn: true
+        });
+    } catch (error) {
+        console.error('checkInEvent error:', error);
+        return res.status(500).json({ message: 'Server Error' });
+    }
+};
+
+// @desc    Mark an event deliverable completed with proof
+// @route   PUT /api/events/:id/deliverables/:index
+// @access  Private (Club Admin)
+export const updateDeliverableProof = async (req, res) => {
+    try {
+        const event = await Event.findById(req.params.id);
+        if (!event) {
+            return res.status(404).json({ message: 'Event not found' });
+        }
+        if (event.organizer.toString() !== req.user.profile.toString()) {
+            return res.status(401).json({ message: 'Not authorized' });
+        }
+
+        const idx = Number(req.params.index);
+        if (!Number.isInteger(idx) || idx < 0 || idx >= (event.deliverables || []).length) {
+            return res.status(400).json({ message: 'Invalid deliverable index' });
+        }
+
+        event.deliverables[idx].completed = true;
+        if (req.file?.path) {
+            event.deliverables[idx].proofUrl = req.file.path;
+        }
+        await event.save();
+
+        return res.json({ deliverables: event.deliverables });
+    } catch (error) {
+        console.error('updateDeliverableProof error:', error);
+        return res.status(500).json({ message: 'Server Error' });
     }
 };
