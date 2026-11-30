@@ -1,6 +1,8 @@
 import Gig from '../models/Gig.js';
 import CompanyProfile from '../models/CompanyProfile.js';
+import ClubProfile from '../models/ClubProfile.js';
 import { calculateClubScore } from '../utils/rankHelper.js';
+import { notifyEmail } from '../utils/sendEmail.js';
 
 // 1. Backlog: Publish gig work & Gig work posting form
 // 1. Backlog: Publish gig work & Gig work posting form
@@ -129,6 +131,15 @@ export const applyForGig = async (req, res) => {
             return res.status(400).json({ message: 'You have already applied or gig is no longer open' });
         }
 
+        const company = await CompanyProfile.findById(existingGig.company);
+        if (company?.email) {
+            await notifyEmail({
+                email: company.email,
+                subject: `EventLift: New Bid on "${existingGig.title}"`,
+                message: `A club submitted a bid of ₹${bidAmount} for your gig "${existingGig.title}". Review applicants on your Company Dashboard.`
+            });
+        }
+
         res.json({ message: 'Application submitted successfully', gig: updatedGig });
     } catch (error) { res.status(500).json({ message: error.message || 'Server Error' }); }
 };
@@ -169,6 +180,15 @@ export const assignGig = async (req, res) => {
 
         if (!updatedGig) {
             return res.status(400).json({ message: 'Gig is no longer open for assignment' });
+        }
+
+        const club = await ClubProfile.findById(applicantId);
+        if (club?.email) {
+            await notifyEmail({
+                email: club.email,
+                subject: `EventLift: You were assigned "${updatedGig.title}"`,
+                message: `Congratulations! Your club was assigned "${updatedGig.title}" at ₹${applicant.bidAmount}. Work can begin once the company funds the held payment.`
+            });
         }
 
         res.json({ message: 'Gig assigned successfully', gig: updatedGig });
@@ -277,6 +297,17 @@ export const reviewWork = async (req, res) => {
 
         if (!updatedGig) {
             return res.status(400).json({ message: 'Gig is not submitted for review or not authorized' });
+        }
+
+        const club = updatedGig.assignedClub ? await ClubProfile.findById(updatedGig.assignedClub) : null;
+        if (club?.email) {
+            await notifyEmail({
+                email: club.email,
+                subject: `EventLift: Work ${decision === 'approve' ? 'Approved' : 'Revision Requested'} for "${updatedGig.title}"`,
+                message: decision === 'approve'
+                    ? `Your work for "${updatedGig.title}" was approved! Admin payout is now pending.`
+                    : `Changes were requested on "${updatedGig.title}": ${comment || 'Please check your dashboard for remarks.'}`
+            });
         }
 
         res.json({ message: 'Review submitted successfully', gig: updatedGig });

@@ -13,8 +13,9 @@ export const getEventSponsorLinks = (eventId) => {
     });
 };
 
-export const getSponsorLinkByToken = (token) => {
-    return request(`/sponsor-links/${token}`, {
+export const getSponsorLinkByToken = (token, sessionId) => {
+    const query = sessionId ? `?session_id=${encodeURIComponent(sessionId)}` : '';
+    return request(`/sponsor-links/${token}${query}`, {
         method: 'GET',
     });
 };

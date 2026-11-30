@@ -116,26 +116,24 @@ const ImpactDashboard = () => {
         </DashboardLayout>
     );
 
-    if (impactData?.status === 'ongoing') {
-        return (
-            <DashboardLayout user={user} title="Impact Report">
-                <div className="max-w-4xl mx-auto py-12 text-center">
-                    <div className="w-24 h-24 bg-indigo-50 text-indigo-300 rounded-full flex items-center justify-center mx-auto mb-6">
-                        <Lock className="w-12 h-12" />
-                    </div>
-                    <h1 className="text-3xl font-bold text-slate-900 mb-4">Post-Event Transparency Report</h1>
-                    <p className="text-xl text-slate-500 mb-8 max-w-2xl mx-auto">
-                        This event is currently ongoing. The impact report, including fund utilization and success gallery, will be generated and available here after the event concludes on <strong>{new Date(impactData.event.date).toLocaleDateString()}</strong>.
-                    </p>
-                    <div className="inline-flex items-center px-4 py-2 bg-slate-100 text-slate-600 rounded-lg text-sm font-medium">
-                        <CheckCircle className="w-4 h-4 mr-2" /> Verified Transparent Platform
-                    </div>
-                </div>
-            </DashboardLayout>
-        );
-    }
-
     const isClubAdmin = user?.role === 'club-admin';
+    const isDraft = impactData?.status === 'draft';
+
+    const handleMarkCompleted = async () => {
+        try {
+            const token = localStorage.getItem('token');
+            const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+            const res = await fetch(`${apiBase}/events/${id}/complete`, {
+                method: 'PUT',
+                headers: { Authorization: `Bearer ${token}` }
+            });
+            if (res.ok) {
+                fetchImpactData();
+            }
+        } catch (err) {
+            console.error('Failed to mark event completed:', err);
+        }
+    };
 
     // Prepare chart data
     const expenses = impactData?.expenses || [];
@@ -157,11 +155,23 @@ const ImpactDashboard = () => {
             <div className="max-w-6xl mx-auto space-y-8">
                 {/* Header */}
                 <div className="text-center mb-10">
-                    <div className="inline-flex items-center px-3 py-1 rounded-full bg-green-100 text-green-700 text-xs font-bold uppercase tracking-wider mb-4 border border-green-200">
-                        <Award className="w-4 h-4 mr-1" /> Impact Checked
+                    <div className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider mb-4 border ${
+                        isDraft
+                            ? 'bg-amber-100 text-amber-800 border-amber-200'
+                            : 'bg-green-100 text-green-700 border-green-200'
+                    }`}>
+                        <Award className="w-4 h-4 mr-1" /> {isDraft ? 'Draft Impact Report (Pre-Event / In Progress)' : 'Impact Checked'}
                     </div>
                     <h1 className="text-4xl font-bold font-heading text-slate-900 mb-2">{impactData.event.title}</h1>
                     <p className="text-slate-500 text-lg">Transparency &amp; Impact Report</p>
+                    {isDraft && isClubAdmin && (
+                        <button
+                            onClick={handleMarkCompleted}
+                            className="mt-4 px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold rounded-xl shadow-md shadow-emerald-500/20"
+                        >
+                            Mark Event Completed &amp; Publish Report
+                        </button>
+                    )}
                 </div>
 
                 {/* Claimed vs. Checked Results Card */}

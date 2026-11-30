@@ -2,6 +2,7 @@ import User from '../models/User.js';
 import Transaction from '../models/Transaction.js';
 import ClubProfile from '../models/ClubProfile.js';
 import Gig from '../models/Gig.js';
+import { notifyEmail } from '../utils/sendEmail.js';
 
 // @desc    Get all users with pending verification status
 // @route   GET /api/admin/users/pending
@@ -52,15 +53,27 @@ export const verifyUser = async (req, res) => {
         }
 
         // Use findByIdAndUpdate to bypass validation of other fields
+        const { reason } = req.body;
         const user = await User.findByIdAndUpdate(
             req.params.userId,
-            { verificationStatus: status },
+            {
+                verificationStatus: status,
+                rejectionReason: status === 'rejected' ? (reason || 'Verification document did not meet requirements.') : ''
+            },
             { new: true, runValidators: false }
         ).select('-password -verificationDocument.data');
 
         if (!user) {
             return res.status(404).json({ message: 'User not found' });
         }
+
+        await notifyEmail({
+            email: user.email,
+            subject: status === 'verified' ? 'EventLift: Account Approved' : 'EventLift: Verification Update',
+            message: status === 'verified'
+                ? `Hi ${user.name}, your EventLift account has been approved! You can now publish events and accept sponsorships.`
+                : `Hi ${user.name}, your verification document was declined. Reason: ${user.rejectionReason}. You can re-upload a valid PDF from your dashboard.`
+        });
 
         const u = user.toObject();
         if (user.verificationDocument && user.verificationDocument.contentType) {
@@ -125,6 +138,14 @@ export const resetUserPassword = async (req, res) => {
         if (!user) {
             return res.status(404).json({ message: 'User not found' });
         }
+
+        await notifyEmail({
+            email: user.email,
+            subject: status === 'verified' ? 'EventLift: Account Approved' : 'EventLift: Verification Update',
+            message: status === 'verified'
+                ? `Hi ${user.name}, your EventLift account has been approved! You can now publish events and accept sponsorships.`
+                : `Hi ${user.name}, your verification document was declined. Reason: ${user.rejectionReason}. You can re-upload a valid PDF from your dashboard.`
+        });
 
         user.password = 'ChangeMe@123';
         await user.save();
@@ -260,6 +281,15 @@ export const payoutGigEscrow = async (req, res) => {
             { gig: gig._id, status: { $ne: 'completed' } },
             { $set: { transferProofUrl, status: 'completed' } }
         );
+
+        const club = gig.assignedClub ? await ClubProfile.findById(gig.assignedClub) : null;
+        if (club?.email) {
+            await notifyEmail({
+                email: club.email,
+                subject: `EventLift: Payout Released for "${gig.title}"`,
+                message: `Your gig payout of ₹${gig.winningBid || gig.budget} for "${gig.title}" has been transferred. Receipt: ${transferProofUrl}`
+            });
+        }
 
         res.json({ message: 'Gig payout proof uploaded and marked paid', gig });
     } catch (error) {

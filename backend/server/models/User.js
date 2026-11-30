@@ -57,6 +57,10 @@ const userSchema = new mongoose.Schema(
             default: 'pending',
             index: true,
         },
+        rejectionReason: {
+            type: String,
+            default: '',
+        },
         isEmailVerified: {
             type: Boolean,
             default: false,

@@ -23,6 +23,22 @@ export const verifyUserOTP = async (data) => {
     return response;
 };
 
+// Resend OTP
+export const resendOTP = (email) => {
+    return request('/auth/resend-otp', {
+        method: 'POST',
+        body: { email },
+    });
+};
+
+// Re-upload verification document for rejected/pending accounts
+export const reuploadVerificationDocument = (formData) => {
+    return request('/auth/reupload-document', {
+        method: 'POST',
+        body: formData,
+    });
+};
+
 // Login user
 export const loginUser = async (credentials) => {
     const response = await request('/auth/login', {

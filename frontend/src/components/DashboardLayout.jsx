@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { logoutUser } from '../services/api';
+import { logoutUser, reuploadVerificationDocument } from '../services/api';
 import {
     LayoutDashboard,
     LogOut,
@@ -13,21 +13,60 @@ import {
     IndianRupee,
     Search,
     Users,
-    Building2
+    Building2,
+    UploadCloud,
+    AlertTriangle,
+    Clock
 } from 'lucide-react';
+import ThemeToggle from './ThemeToggle';
 
 const DashboardLayout = ({ children, user: userProp, title = "Dashboard" }) => {
     const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+    const [reuploading, setReuploading] = useState(false);
+    const [reuploadMsg, setReuploadMsg] = useState('');
+    const [localStatus, setLocalStatus] = useState(null);
     const navigate = useNavigate();
 
     // Fallback if user prop is not provided
-    const user = userProp || (() => {
+    const baseUser = userProp || (() => {
         try {
             return JSON.parse(localStorage.getItem('user') || 'null');
         } catch {
             return null;
         }
     })();
+
+    const user = baseUser ? { ...baseUser, ...(localStatus ? { verificationStatus: localStatus } : {}) } : null;
+
+    const handleReupload = async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        if (file.type !== 'application/pdf') {
+            setReuploadMsg('Please select a PDF file.');
+            return;
+        }
+        try {
+            setReuploading(true);
+            setReuploadMsg('');
+            const fd = new FormData();
+            fd.append('verificationDocument', file);
+            await reuploadVerificationDocument(fd);
+            setLocalStatus('pending');
+            try {
+                const stored = JSON.parse(localStorage.getItem('user') || 'null');
+                if (stored) {
+                    stored.verificationStatus = 'pending';
+                    stored.rejectionReason = '';
+                    localStorage.setItem('user', JSON.stringify(stored));
+                }
+            } catch {}
+            setReuploadMsg('Document uploaded! Your account is back under review.');
+        } catch (err) {
+            setReuploadMsg(err.message || 'Failed to upload document.');
+        } finally {
+            setReuploading(false);
+        }
+    };
 
     const handleLogout = () => {
         logoutUser();
@@ -125,6 +164,9 @@ const DashboardLayout = ({ children, user: userProp, title = "Dashboard" }) => {
                                 </div>
                             </div>
                         )}
+                        <div className="mb-3">
+                            <ThemeToggle className="w-full justify-center" />
+                        </div>
                         <button
                             onClick={handleLogout}
                             className="w-full flex items-center justify-center gap-2 px-4 py-2 text-sm text-red-400 hover:text-red-300 hover:bg-red-400/10 rounded-lg transition-all border border-transparent hover:border-red-400/20"
@@ -147,51 +189,61 @@ const DashboardLayout = ({ children, user: userProp, title = "Dashboard" }) => {
             <main className="flex-1 lg:ml-64 min-h-screen flex flex-col">
                 {/* Top Header Mobile */}
                 <header className="h-16 bg-white border-b border-slate-200 flex items-center justify-between px-4 lg:hidden sticky top-0 z-30">
-                    <button onClick={() => setIsSidebarOpen(true)} className="p-2 text-slate-600">
+                    <button onClick={() => setIsSidebarOpen(true)} className="p-2 text-slate-600" aria-label="Open menu">
                         <Menu className="w-6 h-6" />
                     </button>
-                    <span className="font-bold text-slate-900">EventLift</span>
-                    <div className="w-8"></div> {/* Spacer */}
+                    <span className="font-bold text-slate-900">{title}</span>
+                    <ThemeToggle compact />
+                </header>
+
+                {/* Desktop Top Bar */}
+                <header className="hidden lg:flex h-16 bg-white/80 backdrop-blur-md border-b border-slate-200 items-center justify-between px-10 sticky top-0 z-20">
+                    <div className="flex items-center gap-3">
+                        <h1 className="text-lg font-bold font-heading text-slate-900">{title}</h1>
+                    </div>
+                    <div className="flex items-center gap-3">
+                        <ThemeToggle />
+                    </div>
                 </header>
 
                 <div className="flex-1 p-6 lg:p-10 overflow-x-hidden">
-                    {/* Verification Status Check */}
-                    {user && user.role !== 'administrator' && user.verificationStatus !== 'verified' ? (
-                        <div className="flex flex-col items-center justify-center h-full text-center max-w-2xl mx-auto">
-                            {user.verificationStatus === 'pending' ? (
-                                <>
-                                    <div className="w-20 h-20 bg-yellow-100 text-yellow-600 rounded-full flex items-center justify-center mb-6 animate-pulse">
-                                        <Bell className="w-10 h-10" />
-                                    </div>
-                                    <h2 className="text-3xl font-bold text-slate-900 mb-3">Application Under Review</h2>
-                                    <p className="text-slate-500 text-lg mb-8">
-                                        Thanks for verifying your email! Your account is currently pending administrative approval.
-                                        We review all registrations to ensure the safety of our community.
-                                        Please check back later.
+                    {/* Visible Non-Blocking Verification Status Banner */}
+                    {user && user.role !== 'administrator' && user.verificationStatus !== 'verified' && (
+                        <div className={`mb-6 rounded-2xl p-4 border flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+                            user.verificationStatus === 'rejected'
+                                ? 'bg-red-50 border-red-200 text-red-900'
+                                : 'bg-amber-50 border-amber-200 text-amber-900'
+                        }`}>
+                            <div className="flex items-start gap-3">
+                                {user.verificationStatus === 'rejected' ? (
+                                    <AlertTriangle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
+                                ) : (
+                                    <Clock className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+                                )}
+                                <div>
+                                    <p className="text-sm font-bold">
+                                        {user.verificationStatus === 'rejected'
+                                            ? 'Verification Declined'
+                                            : 'Verification Pending Admin Review'}
                                     </p>
-                                    <button onClick={handleLogout} className="px-6 py-2.5 bg-slate-100 text-slate-600 hover:bg-slate-200 font-medium rounded-lg transition-colors">
-                                        Logout
-                                    </button>
-                                </>
-                            ) : (
-                                <>
-                                    <div className="w-20 h-20 bg-red-100 text-red-600 rounded-full flex items-center justify-center mb-6">
-                                        <LogOut className="w-10 h-10" />
-                                    </div>
-                                    <h2 className="text-3xl font-bold text-slate-900 mb-3">Application Declined</h2>
-                                    <p className="text-slate-500 text-lg mb-8">
-                                        Unfortunately, your registration request has been declined by our administrators.
-                                        If you believe this is a mistake, please contact support.
+                                    <p className="text-xs opacity-90 mt-0.5">
+                                        {user.verificationStatus === 'rejected'
+                                            ? (user.rejectionReason || 'Your document was declined. Please re-upload a valid PDF to re-submit.')
+                                            : 'You can browse the platform and prepare drafts now. Publishing events and payments unlock once verified.'}
                                     </p>
-                                    <button onClick={handleLogout} className="px-6 py-2.5 bg-red-600 text-white hover:bg-red-700 font-medium rounded-lg transition-colors">
-                                        Logout
-                                    </button>
-                                </>
-                            )}
+                                    {reuploadMsg && (
+                                        <p className="text-xs font-bold mt-1">{reuploadMsg}</p>
+                                    )}
+                                </div>
+                            </div>
+                            <label className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white border border-slate-200 text-slate-800 text-xs font-bold cursor-pointer hover:bg-slate-50 shrink-0 shadow-sm">
+                                <UploadCloud className="w-4 h-4 text-blue-600" />
+                                {reuploading ? 'Uploading...' : 'Re-upload PDF'}
+                                <input type="file" accept="application/pdf" className="hidden" onChange={handleReupload} disabled={reuploading} />
+                            </label>
                         </div>
-                    ) : (
-                        children
                     )}
+                    {children}
                 </div>
             </main>
         </div>

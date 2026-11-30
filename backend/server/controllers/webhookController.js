@@ -4,7 +4,9 @@ import Event from '../models/Event.js';
 import User from '../models/User.js';
 import Gig from '../models/Gig.js';
 import SponsorOffer from '../models/SponsorOffer.js';
+import ClubProfile from '../models/ClubProfile.js';
 import { getUserProfile } from '../utils/UserProfilesHandler.js';
+import { notifyEmail } from '../utils/sendEmail.js';
 
 /**
  * Atomically fulfills a sponsorship Stripe Checkout session.
@@ -102,11 +104,22 @@ export const fulfillGigSession = async (session) => {
     }
 
     const { gigId } = session.metadata || {};
-    await Gig.findOneAndUpdate(
+    const updatedGig = await Gig.findOneAndUpdate(
         { _id: gigId, status: { $in: ['assigned', 'approved'] } },
         { $set: { status: 'funded' } },
         { new: true }
     );
+
+    if (updatedGig?.assignedClub) {
+        const club = await ClubProfile.findById(updatedGig.assignedClub);
+        if (club?.email) {
+            await notifyEmail({
+                email: club.email,
+                subject: `EventLift: Held Payment Funded for "${updatedGig.title}"`,
+                message: `The company has funded ₹${updatedGig.winningBid || updatedGig.budget} for "${updatedGig.title}". You can now begin work and submit proof on your dashboard.`
+            });
+        }
+    }
 
     return { processed: true, transactionId: claimedTx._id };
 };

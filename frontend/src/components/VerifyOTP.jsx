@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { verifyUserOTP } from '../services/api';
+import { verifyUserOTP, resendOTP } from '../services/api';
 import { KeyRound, ArrowRight, Loader, AlertTriangle, ShieldCheck } from 'lucide-react';
 
 const VerifyOTP = () => {
@@ -10,7 +10,9 @@ const VerifyOTP = () => {
 
     const [otp, setOtp] = useState('');
     const [error, setError] = useState('');
+    const [info, setInfo] = useState('');
     const [loading, setLoading] = useState(false);
+    const [resending, setResending] = useState(false);
 
     if (!email) {
         return (
@@ -93,6 +95,12 @@ const VerifyOTP = () => {
                     </div>
                 )}
 
+                {info && (
+                    <div className="mb-6 p-4 bg-emerald-50 border border-emerald-100 text-emerald-700 rounded-xl text-sm font-medium">
+                        {info}
+                    </div>
+                )}
+
                 <form onSubmit={handleSubmit} className="space-y-6">
                     <div className="space-y-2">
                         <label className="block text-sm font-semibold text-slate-700 text-center">Enter Verification Code</label>
@@ -130,8 +138,25 @@ const VerifyOTP = () => {
                 </form>
 
                 <div className="mt-8 text-center">
-                    <button className="text-sm text-slate-500 hover:text-blue-600 font-medium transition-colors">
-                        Didn't receive the code? Resend
+                    <button
+                        type="button"
+                        disabled={resending}
+                        onClick={async () => {
+                            setError('');
+                            setInfo('');
+                            setResending(true);
+                            try {
+                                const res = await resendOTP(email);
+                                setInfo(res.message || 'A new OTP has been sent to your email.');
+                            } catch (err) {
+                                setError(err.message || 'Failed to resend OTP');
+                            } finally {
+                                setResending(false);
+                            }
+                        }}
+                        className="text-sm text-slate-500 hover:text-blue-600 font-medium transition-colors disabled:opacity-50"
+                    >
+                        {resending ? 'Sending new code...' : "Didn't receive the code? Resend"}
                     </button>
                 </div>
             </div>

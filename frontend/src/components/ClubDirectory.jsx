@@ -220,18 +220,20 @@ const ClubDirectory = ({ hideLayout = false }) => {
     const [clubs, setClubs]     = useState([]);
     const [loading, setLoading] = useState(true);
     const [user, setUser]       = useState(null);
+    const [showAllColleges, setShowAllColleges] = useState(false);
     const navigate = useNavigate();
 
     useEffect(() => {
         const initData = async () => {
             try {
+                setLoading(true);
                 const [data, currentUser] = await Promise.all([
-                    fetchClubsDirectory(),
+                    fetchClubsDirectory(showAllColleges),
                     getCurrentUser().catch(() => null),
                 ]);
 
                 let filtered = data;
-                if (currentUser && (currentUser.role === 'alumni' || currentUser.role === 'alumni-individual')) {
+                if (!showAllColleges && currentUser && (currentUser.role === 'alumni' || currentUser.role === 'alumni-individual')) {
                     const formerInstitution = currentUser.profile?.formerInstitution || currentUser.formerInstitution;
                     if (formerInstitution) {
                         filtered = data.filter(c =>
@@ -248,7 +250,7 @@ const ClubDirectory = ({ hideLayout = false }) => {
             }
         };
         initData();
-    }, []);
+    }, [showAllColleges]);
 
 
     const totalRaised = clubs.reduce((s, c) => s + (c.stats?.totalRaised || 0), 0);
@@ -260,8 +262,26 @@ const ClubDirectory = ({ hideLayout = false }) => {
         </div>
     );
 
+    const isAlumni = user && (user.role === 'alumni' || user.role === 'alumni-individual');
+
     const content = (
         <div>
+            {isAlumni && (
+                <div className="mb-4 flex items-center justify-end gap-2">
+                    <button
+                        onClick={() => setShowAllColleges(false)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors ${!showAllColleges ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}
+                    >
+                        My College Only
+                    </button>
+                    <button
+                        onClick={() => setShowAllColleges(true)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors ${showAllColleges ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}
+                    >
+                        All Colleges
+                    </button>
+                </div>
+            )}
             {/* ── Page header ── */}
             <div className="mb-7">
                 <div className="flex items-center gap-3 mb-1">
