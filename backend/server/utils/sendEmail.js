@@ -21,4 +21,18 @@ const sendEmail = async ({ email, subject, message }) => {
     await transporter.sendMail(mailOptions);
 };
 
+/**
+ * Non-blocking notification helper. Never throws on missing config or test mode.
+ */
+export const notifyEmail = async ({ email, subject, message }) => {
+    try {
+        if (!email || process.env.NODE_ENV === 'test' || !process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
+            return;
+        }
+        await sendEmail({ email, subject, message });
+    } catch (err) {
+        console.error('Notification email failed:', err.message);
+    }
+};
+
 export default sendEmail;

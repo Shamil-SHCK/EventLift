@@ -49,7 +49,8 @@ const PaymentSuccess = () => {
             if (!cancelled && attempts < maxAttempts) {
                 setTimeout(pollStatus, 1500);
             } else if (!cancelled) {
-                setStatus('success'); // Webhook may still arrive; show receipt-pending confirmation
+                setStatus('error');
+                setErrorMsg('Payment has not been confirmed by Stripe yet. Please check your transaction history or try again.');
             }
         };
 

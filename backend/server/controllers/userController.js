@@ -13,7 +13,7 @@ export const getClubsDirectory = async (req, res) => {
         const user = req.user;
         let query = { role: 'club-admin' };
 
-        if (user.role === 'alumni-individual') {
+        if (user.role === 'alumni-individual' && req.query.all !== 'true') {
             const alumniProfile = await AlumniProfile.findOne({ user: user._id });
 
             if (alumniProfile && alumniProfile.formerInstitution) {

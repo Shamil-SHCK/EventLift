@@ -27,6 +27,9 @@ import ClubTeam from './components/ClubTeam';
 import SponsorLinkView from './components/SponsorLinkView';
 import OfferScanPage from './components/OfferScanPage';
 import EventCheckInPage from './components/EventCheckInPage';
+import PublicEvents from './components/PublicEvents';
+import AboutPage from './components/AboutPage';
+import TransparencyPromisePage from './components/TransparencyPromisePage';
 import './App.css';
 
 // Protected Route Component with Role-Based Access Control + Username Gate
@@ -72,6 +75,9 @@ function App() {
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
         <Route path="/verify-otp" element={<VerifyOTP />} />
+        <Route path="/events" element={<PublicEvents />} />
+        <Route path="/about" element={<AboutPage />} />
+        <Route path="/transparency-promise" element={<TransparencyPromisePage />} />
 
         {/* Set Username — shown to any logged-in user without a username.
             Does NOT go through ProtectedRoute to avoid redirect loops. */}

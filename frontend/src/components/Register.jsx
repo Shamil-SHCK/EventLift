@@ -1,30 +1,37 @@
 import { useState } from 'react';
 import { registerUser } from '../services/api';
 import { useNavigate, Link } from 'react-router-dom';
-import { User, Mail, Lock, Building2, GraduationCap, FileText, ArrowRight, Loader, Users, UploadCloud } from 'lucide-react';
+import { User, Mail, Lock, Building2, GraduationCap, FileText, ArrowRight, Loader, Users, UploadCloud, AtSign, Eye, EyeOff } from 'lucide-react';
+import { STANDARD_INSTITUTIONS } from '../constants/institutions';
+import ThemeToggle from './ThemeToggle';
 
 const Register = () => {
     const [formData, setFormData] = useState({
         name: '',
+        username: '',
         email: '',
         password: '',
         confirmPassword: '',
         role: 'club-admin',
         clubName: '',
         collegeName: '',
+        customCollegeName: '',
         organizationName: '',
         formerInstitution: '',
+        customFormerInstitution: '',
     });
 
     const [error, setError] = useState('');
     const [verificationError, setVerificationError] = useState('');
     const [success, setSuccess] = useState('');
     const [loading, setLoading] = useState(false);
+    const [showPassword, setShowPassword] = useState(false);
+    const [showConfirmPassword, setShowConfirmPassword] = useState(false);
     const navigate = useNavigate();
 
     const [verificationFile, setVerificationFile] = useState(null);
 
-    const { name, email, password, confirmPassword, role, clubName, collegeName, organizationName, formerInstitution } = formData;
+    const { name, username, email, password, confirmPassword, role, clubName, collegeName, customCollegeName, organizationName, formerInstitution, customFormerInstitution } = formData;
 
     const handleChange = (e) => {
         if (e.target.name === 'verificationDocument') {
@@ -59,12 +66,20 @@ const Register = () => {
             return;
         }
 
+        const resolvedCollege = collegeName === 'Other' ? customCollegeName.trim() : collegeName;
+        const resolvedInstitution = formerInstitution === 'Other' ? customFormerInstitution.trim() : formerInstitution;
+
+        if (username && !/^[a-zA-Z0-9_]{3,20}$/.test(username.trim())) {
+            setError('Username must be 3-20 characters (letters, numbers, underscores)');
+            return;
+        }
+
         if (role === 'club-admin' && !clubName) {
             setError('Club name is required for club registration');
             return;
         }
 
-        if (role === 'club-admin' && !collegeName) {
+        if (role === 'club-admin' && !resolvedCollege) {
             setError('College name is required for club registration');
             return;
         }
@@ -74,7 +89,7 @@ const Register = () => {
             return;
         }
 
-        if (role === 'alumni-individual' && !formerInstitution) {
+        if (role === 'alumni-individual' && !resolvedInstitution) {
             setError('Former Institution is required for alumni registration');
             return;
         }
@@ -91,13 +106,14 @@ const Register = () => {
         try {
             const data = new FormData();
             data.append('name', name);
+            if (username.trim()) data.append('username', username.trim());
             data.append('email', email);
             data.append('password', password);
             data.append('role', role);
 
             if (role === 'club-admin') {
                 data.append('clubName', clubName);
-                data.append('collegeName', collegeName);
+                data.append('collegeName', resolvedCollege);
             }
 
             if (role === 'company') {
@@ -105,7 +121,7 @@ const Register = () => {
             }
 
             if (role === 'alumni-individual') {
-                data.append('formerInstitution', formerInstitution);
+                data.append('formerInstitution', resolvedInstitution);
             }
 
             if (verificationFile) {
@@ -128,6 +144,9 @@ const Register = () => {
 
     return (
         <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6 relative overflow-x-hidden">
+            <div className="fixed top-5 right-5 z-20">
+                <ThemeToggle />
+            </div>
             {/* Background Orbs */}
             <div className="absolute top-0 right-0 w-96 h-96 bg-green-400/10 rounded-full blur-3xl translate-x-1/2 -translate-y-1/2 pointer-events-none"></div>
             <div className="absolute bottom-0 left-0 w-96 h-96 bg-blue-500/10 rounded-full blur-3xl -translate-x-1/2 translate-y-1/2 pointer-events-none"></div>
@@ -192,6 +211,24 @@ const Register = () => {
                         </div>
                     </div>
 
+                    <div className="space-y-2">
+                        <label className="block text-sm font-semibold text-slate-700">Username</label>
+                        <div className="relative">
+                            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
+                                <AtSign className="w-5 h-5" />
+                            </div>
+                            <input
+                                type="text"
+                                name="username"
+                                value={username}
+                                onChange={handleChange}
+                                required
+                                className="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-100 focus:border-blue-600 outline-none transition-all text-slate-900 placeholder:text-slate-400"
+                                placeholder="e.g. robotics_geci (3-20 chars)"
+                            />
+                        </div>
+                    </div>
+
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                         <div className="space-y-2">
                             <label className="block text-sm font-semibold text-slate-700">Password</label>
@@ -200,14 +237,22 @@ const Register = () => {
                                     <Lock className="w-5 h-5" />
                                 </div>
                                 <input
-                                    type="password"
+                                    type={showPassword ? 'text' : 'password'}
                                     name="password"
                                     value={password}
                                     onChange={handleChange}
                                     required
-                                    className="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-100 focus:border-blue-600 outline-none transition-all text-slate-900 placeholder:text-slate-400"
+                                    className="w-full pl-10 pr-11 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-100 focus:border-blue-600 outline-none transition-all text-slate-900 placeholder:text-slate-400"
                                     placeholder="••••••••"
                                 />
+                                <button
+                                    type="button"
+                                    onClick={() => setShowPassword((prev) => !prev)}
+                                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                                    className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-500 hover:text-slate-700 cursor-pointer"
+                                >
+                                    {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                                </button>
                             </div>
                         </div>
 
@@ -218,14 +263,22 @@ const Register = () => {
                                     <Lock className="w-5 h-5" />
                                 </div>
                                 <input
-                                    type="password"
+                                    type={showConfirmPassword ? 'text' : 'password'}
                                     name="confirmPassword"
                                     value={confirmPassword}
                                     onChange={handleChange}
                                     required
-                                    className="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-100 focus:border-blue-600 outline-none transition-all text-slate-900 placeholder:text-slate-400"
+                                    className="w-full pl-10 pr-11 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-100 focus:border-blue-600 outline-none transition-all text-slate-900 placeholder:text-slate-400"
                                     placeholder="••••••••"
                                 />
+                                <button
+                                    type="button"
+                                    onClick={() => setShowConfirmPassword((prev) => !prev)}
+                                    aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+                                    className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-500 hover:text-slate-700 cursor-pointer"
+                                >
+                                    {showConfirmPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                                </button>
                             </div>
                         </div>
                     </div>
@@ -280,16 +333,30 @@ const Register = () => {
                                     <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
                                         <GraduationCap className="w-5 h-5" />
                                     </div>
-                                    <input
-                                        type="text"
+                                    <select
                                         name="collegeName"
                                         value={collegeName}
                                         onChange={handleChange}
                                         required
-                                        className="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-100 focus:border-blue-600 outline-none transition-all text-slate-900 placeholder:text-slate-400"
-                                        placeholder="e.g. IIT Delhi"
-                                    />
+                                        className="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-100 focus:border-blue-600 outline-none transition-all text-slate-900"
+                                    >
+                                        <option value="">Select your college</option>
+                                        {STANDARD_INSTITUTIONS.map((inst) => (
+                                            <option key={inst} value={inst}>{inst}</option>
+                                        ))}
+                                    </select>
                                 </div>
+                                {collegeName === 'Other' && (
+                                    <input
+                                        type="text"
+                                        name="customCollegeName"
+                                        value={customCollegeName}
+                                        onChange={handleChange}
+                                        required
+                                        className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-100 focus:border-blue-600 outline-none transition-all text-slate-900"
+                                        placeholder="Enter your college name"
+                                    />
+                                )}
                             </div>
                         </>
                     )}
@@ -321,16 +388,30 @@ const Register = () => {
                                 <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
                                     <GraduationCap className="w-5 h-5" />
                                 </div>
-                                <input
-                                    type="text"
+                                <select
                                     name="formerInstitution"
                                     value={formerInstitution}
                                     onChange={handleChange}
                                     required
-                                    className="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-100 focus:border-blue-600 outline-none transition-all text-slate-900 placeholder:text-slate-400"
-                                    placeholder="e.g. IIT Delhi"
-                                />
+                                    className="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-100 focus:border-blue-600 outline-none transition-all text-slate-900"
+                                >
+                                    <option value="">Select your former institution</option>
+                                    {STANDARD_INSTITUTIONS.map((inst) => (
+                                        <option key={inst} value={inst}>{inst}</option>
+                                    ))}
+                                </select>
                             </div>
+                            {formerInstitution === 'Other' && (
+                                <input
+                                    type="text"
+                                    name="customFormerInstitution"
+                                    value={customFormerInstitution}
+                                    onChange={handleChange}
+                                    required
+                                    className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-100 focus:border-blue-600 outline-none transition-all text-slate-900"
+                                    placeholder="Enter your former institution"
+                                />
+                            )}
                         </div>
                     )}
 

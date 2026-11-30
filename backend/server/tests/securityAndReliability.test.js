@@ -158,6 +158,11 @@ describe('EventLift Reliability & Security API Tests', () => {
             user: companyUserId,
         }));
 
+        mock.method(ClubProfile, 'findById', async () => ({
+            _id: clubProfileId,
+            email: 'club@college.edu',
+        }));
+
         mock.method(Gig, 'findById', async () => ({
             _id: gigId,
             company: companyProfileId,

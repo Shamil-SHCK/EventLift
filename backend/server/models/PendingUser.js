@@ -7,6 +7,11 @@ const pendingUserSchema = new mongoose.Schema(
             required: [true, 'Please provide a name'],
             trim: true,
         },
+        username: {
+            type: String,
+            trim: true,
+            default: null,
+        },
         email: {
             type: String,
             required: [true, 'Please provide an email'],
@@ -54,7 +59,7 @@ const pendingUserSchema = new mongoose.Schema(
         createdAt: {
             type: Date,
             default: Date.now,
-            expires: 600 // Automatically delete after 10 minutes
+            expires: 86400 // Keep pending registration for 24 hours so users can resend OTP
         }
     }
 );

@@ -14,7 +14,7 @@ import crypto from 'crypto';
 // @access  Public
 export const registerUser = async (req, res) => {
   try {
-    const { name, email, password, role, clubName, collegeName, organizationName, formerInstitution } = req.body;
+    const { name, email, username, password, role, clubName, collegeName, organizationName, formerInstitution } = req.body;
 
     // Validate role-specific required fields
     if (role === 'club-admin' && (!clubName || !collegeName)) {
@@ -25,6 +25,19 @@ export const registerUser = async (req, res) => {
     }
     if (role === 'alumni-individual' && !formerInstitution) {
       return res.status(400).json({ message: 'Former Institution is required for Alumni accounts' });
+    }
+
+    // Validate username if provided during registration
+    let cleanUsername = null;
+    if (username && String(username).trim()) {
+      cleanUsername = String(username).trim();
+      if (!/^[a-zA-Z0-9_]{3,20}$/.test(cleanUsername)) {
+        return res.status(400).json({ message: 'Username must be 3-20 characters (letters, numbers, underscores)' });
+      }
+      const usernameTaken = await User.findOne({ username: new RegExp(`^${cleanUsername}$`, 'i') });
+      if (usernameTaken) {
+        return res.status(400).json({ message: 'Username is already taken' });
+      }
     }
 
     // Check if user already exists in main User collection
@@ -41,6 +54,7 @@ export const registerUser = async (req, res) => {
     const userData = {
       name,
       email,
+      username: cleanUsername,
       password, // Plain text, will be hashed when moved to User model
       role
     };
@@ -165,6 +179,7 @@ export const verifyOTP = async (req, res) => {
     const user = await User.create({
       name: pendingUser.name,
       email: pendingUser.email,
+      ...(pendingUser.username ? { username: pendingUser.username } : {}),
       password: pendingUser.password,
       role: pendingUser.role,
       isEmailVerified: true,
@@ -291,6 +306,7 @@ export const loginUser = async (req, res) => {
         username: user.username,
         role: user.role,
         verificationStatus: user.verificationStatus,
+        rejectionReason: user.rejectionReason || '',
         token: generateToken(user._id),
         // Spread profile fields
         clubName: profile.clubName,
@@ -485,5 +501,77 @@ export const uploadLogo = async (req, res) => {
   } catch (err) {
     console.error(err);
     res.status(500).json({ message: 'Server Error' });
+  }
+};
+
+// @desc    Resend OTP for a pending registration (24h window)
+// @route   POST /api/auth/resend-otp
+// @access  Public
+export const resendOTP = async (req, res) => {
+  try {
+    const { email } = req.body;
+    if (!email) {
+      return res.status(400).json({ message: 'Email is required' });
+    }
+
+    const pendingUser = await PendingUser.findOne({ email });
+    if (!pendingUser) {
+      return res.status(404).json({ message: 'Pending registration not found. Please register again.' });
+    }
+
+    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    const otpHash = crypto.createHash('sha256').update(otp).digest('hex');
+
+    pendingUser.otp = otpHash;
+    pendingUser.otpExpire = Date.now() + 10 * 60 * 1000;
+    pendingUser.otpAttempts = 0;
+    await pendingUser.save();
+
+    await sendEmail({
+      email: pendingUser.email,
+      subject: 'EventLift - New Verification Code (OTP)',
+      message: `Your new verification code is: ${otp}. It expires in 10 minutes.`,
+    });
+
+    return res.json({ message: 'A new OTP has been sent to your email.' });
+  } catch (err) {
+    console.error('resendOTP error:', err);
+    return res.status(500).json({ message: 'Could not resend OTP' });
+  }
+};
+
+// @desc    Re-upload verification document and reset status to pending
+// @route   POST /api/auth/reupload-document
+// @access  Private
+export const reuploadDocument = async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ message: 'Please upload a verification PDF document' });
+    }
+
+    const user = await User.findByIdAndUpdate(
+      req.user._id,
+      {
+        $set: {
+          verificationDocument: req.file.path,
+          verificationStatus: 'pending',
+          rejectionReason: '',
+        },
+      },
+      { new: true }
+    );
+
+    if (!user) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+
+    return res.json({
+      message: 'Document uploaded and submitted for review.',
+      verificationStatus: user.verificationStatus,
+      verificationDocument: user.verificationDocument,
+    });
+  } catch (err) {
+    console.error('reuploadDocument error:', err);
+    return res.status(500).json({ message: 'Server Error' });
   }
 };

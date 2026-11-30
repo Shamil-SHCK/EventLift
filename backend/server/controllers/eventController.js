@@ -21,18 +21,8 @@ export const getEventImpact = async (req, res) => {
         }
 
         const today = new Date();
-        const eventDate = new Date(event.date); // Assuming 'date' is the relevant date
-        // If event is in the future, return 'ongoing' status
-        if (eventDate > today) {
-            return res.json({
-                status: 'ongoing',
-                message: 'Event is still ongoing. Impact report will be available after the event.',
-                event: {
-                    title: event.title,
-                    date: event.date
-                }
-            });
-        }
+        const eventDate = new Date(event.date);
+        const isCompleted = event.status === 'completed' || eventDate <= today;
 
         const expenses = await Expense.find({ eventId: event._id });
         const imagesDocs = await EventImage.find({ eventId: event._id });
@@ -44,7 +34,7 @@ export const getEventImpact = async (req, res) => {
         }));
 
         res.json({
-            status: 'completed',
+            status: isCompleted ? 'completed' : 'draft',
             event: {
                 _id: event._id,
                 title: event.title,
@@ -687,6 +677,26 @@ export const updateDeliverableProof = async (req, res) => {
         return res.json({ deliverables: event.deliverables });
     } catch (error) {
         console.error('updateDeliverableProof error:', error);
+        return res.status(500).json({ message: 'Server Error' });
+    }
+};
+
+// @desc    Mark event completed so draft impact report becomes published
+// @route   PUT /api/events/:id/complete
+// @access  Private (Club Admin)
+export const markEventCompleted = async (req, res) => {
+    try {
+        const event = await Event.findOneAndUpdate(
+            { _id: req.params.id, organizer: req.user.profile },
+            { $set: { status: 'completed' } },
+            { new: true }
+        );
+        if (!event) {
+            return res.status(404).json({ message: 'Event not found or not authorized' });
+        }
+        return res.json({ message: 'Event marked as completed', event });
+    } catch (error) {
+        console.error('markEventCompleted error:', error);
         return res.status(500).json({ message: 'Server Error' });
     }
 };

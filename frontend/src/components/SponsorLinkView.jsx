@@ -72,12 +72,13 @@ const SponsorLinkView = () => {
 
     const t = COPY[lang];
     const paidRedirect = searchParams.get('paid') === '1';
+    const sessionId = searchParams.get('session_id');
 
     useEffect(() => {
         const load = async () => {
             try {
                 setLoading(true);
-                const res = await getSponsorLinkByToken(token);
+                const res = await getSponsorLinkByToken(token, sessionId);
                 setData(res);
             } catch (err) {
                 setError(err.message || t.notFound);
@@ -86,7 +87,7 @@ const SponsorLinkView = () => {
             }
         };
         load();
-    }, [token]);
+    }, [token, sessionId]);
 
     const handlePay = async () => {
         try {

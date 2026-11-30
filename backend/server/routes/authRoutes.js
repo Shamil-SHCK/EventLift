@@ -6,6 +6,8 @@ import {
   updateProfile,
   changePassword,
   verifyOTP,
+  resendOTP,
+  reuploadDocument,
   uploadLogo,
 } from '../controllers/authController.js';
 import { protect } from '../middleware/authMiddleware.js';
@@ -24,6 +26,8 @@ const authLimiter = createRateLimiter({
 router.post('/register', authLimiter, upload.single('verificationDocument'), registerUser);
 router.post('/login', authLimiter, loginUser);
 router.post('/verify-otp', authLimiter, verifyOTP);
+router.post('/resend-otp', authLimiter, resendOTP);
+router.post('/reupload-document', protect, upload.single('verificationDocument'), reuploadDocument);
 router.get('/me', protect, getMe);
 router.put('/profile', protect, updateProfile);
 router.put('/password', protect, changePassword);

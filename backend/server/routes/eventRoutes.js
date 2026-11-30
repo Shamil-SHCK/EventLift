@@ -14,7 +14,8 @@ import {
     proxyPdf,
     cancelSponsorship,
     checkInEvent,
-    updateDeliverableProof
+    updateDeliverableProof,
+    markEventCompleted
 } from '../controllers/eventController.js';
 import { protect, checkVerificationStatus, authorize } from '../middleware/authMiddleware.js';
 import upload from '../middleware/uploadMiddleware.js';
@@ -41,5 +42,6 @@ router.get('/:id/impact', protect, getEventImpact);
 router.post('/:id/impact/expense', protect, checkVerificationStatus, authorize('club-admin'), addExpense);
 router.post('/:id/impact/image', protect, checkVerificationStatus, authorize('club-admin'), upload.single('image'), addImpactImage);
 router.put('/:id/deliverables/:index', protect, checkVerificationStatus, authorize('club-admin'), upload.single('proof'), updateDeliverableProof);
+router.put('/:id/complete', protect, checkVerificationStatus, authorize('club-admin'), markEventCompleted);
 
 export default router;

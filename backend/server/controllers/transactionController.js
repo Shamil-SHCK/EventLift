@@ -2,7 +2,7 @@ import Transaction from '../models/Transaction.js';
 import Stripe from 'stripe';
 import Gig from '../models/Gig.js';
 import CompanyProfile from '../models/CompanyProfile.js';
-import { fulfillGigSession } from './webhookController.js';
+import { fulfillGigSession, fulfillSponsorshipSession } from './webhookController.js';
 // @desc    Get logged in user's transaction history
 // @route   GET /api/transactions
 // @access  Private
@@ -118,18 +118,41 @@ export const confirmGigPayment = async (req, res) => {
     }
 };
 
-// @desc    Get payment status by Stripe session ID (read-only for /payment/success)
+// @desc    Get payment status by Stripe session ID (with safe Stripe fallback if webhook hasn't arrived)
 // @route   GET /api/transactions/status/:sessionId
 // @access  Private
 export const getTransactionStatusBySession = async (req, res) => {
     try {
-        const transaction = await Transaction.findOne({
+        let transaction = await Transaction.findOne({
             stripeSessionId: req.params.sessionId,
             user: req.user._id
         }).select('status paymentType amount event gig processedAt createdAt');
 
         if (!transaction) {
             return res.status(404).json({ message: 'Transaction not found' });
+        }
+
+        if (transaction.status === 'initiated' && process.env.STRIPE_SECRET_KEY) {
+            try {
+                const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
+                const session = await stripe.checkout.sessions.retrieve(req.params.sessionId);
+
+                if (session?.payment_status === 'paid') {
+                    const { paymentType, gigId } = session.metadata || {};
+                    if (paymentType === 'gig_held' || transaction.paymentType === 'gig_held' || gigId) {
+                        await fulfillGigSession(session);
+                    } else {
+                        await fulfillSponsorshipSession(session);
+                    }
+
+                    transaction = await Transaction.findOne({
+                        stripeSessionId: req.params.sessionId,
+                        user: req.user._id
+                    }).select('status paymentType amount event gig processedAt createdAt');
+                }
+            } catch (stripeErr) {
+                console.warn('Stripe fallback status check warning:', stripeErr.message);
+            }
         }
 
         res.json(transaction);

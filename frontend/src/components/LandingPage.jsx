@@ -12,6 +12,7 @@ import {
     ArrowRight,
     CheckCircle2
 } from 'lucide-react';
+import ThemeToggle from './ThemeToggle';
 
 const LandingPage = () => {
     const navigate = useNavigate();
@@ -74,7 +75,15 @@ const LandingPage = () => {
             <nav className="fixed w-full z-50 bg-white/80 backdrop-blur-md border-b border-slate-200">
                 <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
                     <div className="text-2xl font-bold font-heading text-blue-600 tracking-tight">EventLift</div>
-                    <div className="flex gap-4">
+                    <div className="flex items-center gap-3">
+                        <ThemeToggle compact />
+                        <button
+                            type="button"
+                            onClick={() => navigate('/about')}
+                            className="hidden sm:inline-flex px-3 py-2 text-sm font-semibold text-slate-700 hover:text-slate-900 rounded-lg transition-colors cursor-pointer"
+                        >
+                            About
+                        </button>
                         <button
                             onClick={() => navigate('/login')}
                             className="px-4 py-2 text-sm font-semibold text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
@@ -221,8 +230,8 @@ const LandingPage = () => {
                             <p className="text-slate-600 text-lg">Back trending initiatives across campuses.</p>
                         </div>
                         <button
-                            onClick={() => navigate('/login')}
-                            className="hidden md:flex text-blue-600 font-semibold items-center gap-2 hover:gap-3 transition-all"
+                            onClick={() => navigate('/events')}
+                            className="hidden md:flex text-blue-600 font-semibold items-center gap-2 hover:gap-3 transition-all cursor-pointer"
                         >
                             View all events <ArrowRight className="w-5 h-5" />
                         </button>
@@ -264,8 +273,11 @@ const LandingPage = () => {
 
                                             <div className="p-6">
                                                 <h3 className="text-xl font-bold font-heading text-slate-900 mb-1 line-clamp-1">{event.title}</h3>
-                                                <p className="text-sm font-medium text-slate-500 mb-6 line-clamp-1">
-                                                    {event.organizer?.clubName || 'Available Event'}
+                                                <p className="text-sm font-medium text-slate-600 line-clamp-1">
+                                                    {event.organizer?.clubName || 'Student Club'}
+                                                </p>
+                                                <p className="text-xs text-slate-500 mb-5 line-clamp-1">
+                                                    {event.organizer?.collegeName || event.location || 'Campus Event'}
                                                 </p>
 
                                                 <div className="space-y-2">
@@ -326,19 +338,35 @@ const LandingPage = () => {
 
             {/* CTA Section */}
             <section className="py-20 px-6">
-                <div className="max-w-5xl mx-auto bg-gradient-to-br from-blue-600 to-blue-800 rounded-3xl p-12 text-center text-white shadow-2xl relative overflow-hidden">
+                <div
+                    className="max-w-5xl mx-auto rounded-3xl p-12 text-center shadow-2xl relative overflow-hidden"
+                    style={{
+                        background: 'linear-gradient(135deg, #24496a 0%, #193249 100%)',
+                        color: '#ece9e1',
+                    }}
+                >
                     {/* Background decoration */}
                     <div className="absolute top-0 right-0 w-64 h-64 bg-white/10 rounded-full blur-3xl -mr-16 -mt-16"></div>
                     <div className="absolute bottom-0 left-0 w-48 h-48 bg-white/5 rounded-full blur-2xl -ml-10 -mb-10"></div>
 
                     <div className="relative z-10 space-y-8">
                         <h2 className="text-4xl md:text-5xl font-bold font-heading">Ready to Elevate Your Next Event?</h2>
-                        <p className="text-blue-100 text-lg max-w-xl mx-auto">Join the platform that is transforming how college events are funded and showcased to the world.</p>
+                        <p className="text-lg max-w-xl mx-auto" style={{ color: '#cfdbe6' }}>Join the platform that is transforming how college events are funded and showcased to the world.</p>
                         <div className="flex flex-col sm:flex-row gap-4 justify-center">
-                            <button className="px-8 py-4 bg-white text-blue-700 font-bold rounded-xl shadow-lg hover:shadow-xl hover:scale-105 transition-all">
+                            <button
+                                type="button"
+                                onClick={() => navigate('/login')}
+                                className="px-8 py-4 font-bold rounded-xl shadow-lg hover:shadow-xl hover:scale-105 transition-all cursor-pointer"
+                                style={{ backgroundColor: '#ece9e1', color: '#193249' }}
+                            >
                                 Get Started Now
                             </button>
-                            <button className="px-8 py-4 bg-transparent border-2 border-white/30 text-white font-semibold rounded-xl hover:bg-white/10 transition-all">
+                            <button
+                                type="button"
+                                onClick={() => navigate('/events')}
+                                className="px-8 py-4 bg-transparent border-2 font-semibold rounded-xl hover:bg-white/10 transition-all cursor-pointer"
+                                style={{ borderColor: 'rgba(236, 233, 225, 0.35)', color: '#ece9e1' }}
+                            >
                                 Browse Events
                             </button>
                         </div>
@@ -354,8 +382,8 @@ const LandingPage = () => {
                         <p>S6 Academic Project – B.Tech Third Year</p>
                     </div>
                     <div className="flex gap-8">
-                        <a href="#" className="hover:text-white transition-colors">About</a>
-                        <a href="#" className="hover:text-white transition-colors">Transparency Promise</a>
+                        <button type="button" onClick={() => navigate('/about')} className="hover:text-white transition-colors cursor-pointer">About</button>
+                        <button type="button" onClick={() => navigate('/transparency-promise')} className="hover:text-white transition-colors cursor-pointer">Transparency Promise</button>
                         <a href="#" className="hover:text-white transition-colors">Contact</a>
                     </div>
                     <p>© 2026 EventLift. All rights reserved.</p>

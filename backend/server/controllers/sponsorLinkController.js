@@ -4,6 +4,7 @@ import SponsorOffer from '../models/SponsorOffer.js';
 import Event from '../models/Event.js';
 import Transaction from '../models/Transaction.js';
 import { getUserProfile } from '../utils/UserProfilesHandler.js';
+import { fulfillSponsorLinkSession } from './webhookController.js';
 
 /**
  * Create a no-login WhatsApp sponsor link + trackable QR offer for a club event.
@@ -85,12 +86,33 @@ export const getEventSponsorLinks = async (req, res) => {
  */
 export const getSponsorLinkByToken = async (req, res) => {
     try {
-        const offer = await SponsorOffer.findOne({ token: req.params.token })
+        let offer = await SponsorOffer.findOne({ token: req.params.token })
             .populate('event', 'title description date location category budget raised claimedFootfall checkedFootfall deliverables poster status')
             .populate('club', 'clubName collegeName logoUrl description');
 
         if (!offer) {
             return res.status(404).json({ message: 'Sponsor link not found or expired' });
+        }
+
+        const sessionId = req.query.session_id;
+        if (
+            offer.paymentStatus !== 'paid' &&
+            sessionId &&
+            offer.stripeSessionId === sessionId &&
+            process.env.STRIPE_SECRET_KEY
+        ) {
+            try {
+                const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
+                const session = await stripe.checkout.sessions.retrieve(sessionId);
+                if (session?.payment_status === 'paid') {
+                    await fulfillSponsorLinkSession(session);
+                    offer = await SponsorOffer.findOne({ token: req.params.token })
+                        .populate('event', 'title description date location category budget raised claimedFootfall checkedFootfall deliverables poster status')
+                        .populate('club', 'clubName collegeName logoUrl description');
+                }
+            } catch (stripeErr) {
+                console.warn('Sponsor link Stripe fallback check warning:', stripeErr.message);
+            }
         }
 
         return res.json({

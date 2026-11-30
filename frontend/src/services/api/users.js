@@ -1,8 +1,8 @@
 import { request } from './core';
 
-// Get all clubs for directory
-export const fetchClubsDirectory = () => {
-    return request('/users/clubs', { method: 'GET' });
+// Get all clubs for directory (alumni can pass all=true to see all colleges)
+export const fetchClubsDirectory = (all = false) => {
+    return request(all ? '/users/clubs?all=true' : '/users/clubs', { method: 'GET' });
 };
 
 export const fetchClubProfile = (id) => {
